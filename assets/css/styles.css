@@ -156,7 +156,7 @@ a {
 
 .skip-link {
   position: fixed;
-  top: -100px;
+  top: 16px;
   left: 16px;
   z-index: 100;
   padding: 10px 16px;
@@ -166,11 +166,17 @@ a {
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
-  transition: top 0.2s ease;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-12px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
-.skip-link:focus {
-  top: 16px;
+.skip-link:focus,
+.skip-link:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
 }
 
 /* ==========================================================================
