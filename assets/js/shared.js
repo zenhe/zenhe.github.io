@@ -210,10 +210,13 @@ function resolveInitialTheme() {
 }
 
 function syncThemeColorMeta(isDark) {
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) {
-    meta.setAttribute('content', isDark ? '#111113' : '#f3f1ec');
-  }
+  const color = isDark ? '#111113' : '#f3f1ec';
+  const existing = document.querySelectorAll('meta[name="theme-color"]');
+  existing.forEach((node) => node.remove());
+  const nextMeta = document.createElement('meta');
+  nextMeta.setAttribute('name', 'theme-color');
+  nextMeta.setAttribute('content', color);
+  document.head.appendChild(nextMeta);
 }
 
 /**

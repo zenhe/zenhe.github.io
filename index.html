@@ -19,6 +19,10 @@
               ? 'dark'
               : 'light';
         document.documentElement.dataset.theme = theme;
+        var themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) {
+          themeMeta.setAttribute('content', theme === 'dark' ? '#111113' : '#f3f1ec');
+        }
       } catch (e) {
         document.documentElement.dataset.theme = 'light';
       }
