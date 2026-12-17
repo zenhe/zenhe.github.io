@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T04:39:53.999Z",
+  "generatedAt": "2026-12-17T05:27:22.234Z",
   "categories": [
     "street",
     "urban",
@@ -22,7 +22,7 @@
       "height": 1333,
       "aspectRatio": 1.5,
       "orientation": "landscape",
-      "dominantColor": "#100a0a",
+      "dominantColor": "#180f0d",
       "exif": {
         "camera": "FUJIFILM X-T3",
         "lens": "XF18-55mmF2.8-4 R LM OIS",
@@ -47,7 +47,7 @@
       "height": 2000,
       "aspectRatio": 0.666,
       "orientation": "portrait",
-      "dominantColor": "#726f65",
+      "dominantColor": "#594e3b",
       "exif": {
         "camera": "FUJIFILM X-H2",
         "lens": "17-40mm F1.8 DC | Art 025",
@@ -72,7 +72,7 @@
       "height": 1333,
       "aspectRatio": 1.5,
       "orientation": "landscape",
-      "dominantColor": "#5f5f59",
+      "dominantColor": "#6a6f6b",
       "exif": {
         "camera": "FUJIFILM X-T3",
         "lens": "XC35mmF2",
@@ -97,7 +97,7 @@
       "height": 1333,
       "aspectRatio": 1.5,
       "orientation": "landscape",
-      "dominantColor": "#995b51",
+      "dominantColor": "#aa6a5d",
       "exif": {
         "camera": "FUJIFILM X-T3",
         "lens": "XC35mmF2",
@@ -122,7 +122,7 @@
       "height": 1332,
       "aspectRatio": 1.502,
       "orientation": "landscape",
-      "dominantColor": "#658aa1",
+      "dominantColor": "#61889f",
       "exif": {
         "camera": "FUJIFILM X-T3",
         "lens": "XF18-55mmF2.8-4 R LM OIS",
@@ -147,7 +147,7 @@
       "height": 2000,
       "aspectRatio": 0.666,
       "orientation": "portrait",
-      "dominantColor": "#575b64",
+      "dominantColor": "#414248",
       "exif": {
         "camera": "FUJIFILM X-T3",
         "lens": "XF18-55mmF2.8-4 R LM OIS",
@@ -172,7 +172,7 @@
       "height": 2000,
       "aspectRatio": 0.666,
       "orientation": "portrait",
-      "dominantColor": "#78797f",
+      "dominantColor": "#69666a",
       "exif": {
         "camera": "FUJIFILM X-T3",
         "lens": "XF18-55mmF2.8-4 R LM OIS",
@@ -197,7 +197,7 @@
       "height": 2000,
       "aspectRatio": 0.666,
       "orientation": "portrait",
-      "dominantColor": "#4a656e",
+      "dominantColor": "#48453d",
       "exif": {
         "camera": "FUJIFILM X-T3",
         "lens": "XC35mmF2",
@@ -222,7 +222,7 @@
       "height": 2000,
       "aspectRatio": 0.667,
       "orientation": "portrait",
-      "dominantColor": "#4e4340",
+      "dominantColor": "#4e3b36",
       "exif": {
         "camera": "FUJIFILM X-T3",
         "lens": "XC35mmF2",
@@ -247,7 +247,7 @@
       "height": 2000,
       "aspectRatio": 0.666,
       "orientation": "portrait",
-      "dominantColor": "#646b68",
+      "dominantColor": "#3a3028",
       "exif": {
         "camera": "FUJIFILM X-T3",
         "lens": "XC35mmF2",
@@ -272,7 +272,7 @@
       "height": 2000,
       "aspectRatio": 0.666,
       "orientation": "portrait",
-      "dominantColor": "#4d6275",
+      "dominantColor": "#424a4e",
       "exif": {
         "camera": "FUJIFILM X-T3",
         "lens": "XC35mmF2",
@@ -297,7 +297,7 @@
       "height": 2000,
       "aspectRatio": 0.666,
       "orientation": "portrait",
-      "dominantColor": "#333936",
+      "dominantColor": "#2c2a19",
       "exif": null
     },
     {
@@ -314,7 +314,7 @@
       "height": 1125,
       "aspectRatio": 1.778,
       "orientation": "landscape",
-      "dominantColor": "#436785",
+      "dominantColor": "#456b89",
       "exif": null
     },
     {
@@ -331,7 +331,7 @@
       "height": 2000,
       "aspectRatio": 0.666,
       "orientation": "portrait",
-      "dominantColor": "#303b39",
+      "dominantColor": "#3c494e",
       "exif": null
     },
     {
@@ -348,7 +348,7 @@
       "height": 2000,
       "aspectRatio": 0.666,
       "orientation": "portrait",
-      "dominantColor": "#3f403b",
+      "dominantColor": "#3d423e",
       "exif": null
     },
     {
@@ -365,7 +365,7 @@
       "height": 2000,
       "aspectRatio": 0.666,
       "orientation": "portrait",
-      "dominantColor": "#393334",
+      "dominantColor": "#514e4f",
       "exif": null
     },
     {
@@ -382,7 +382,7 @@
       "height": 1333,
       "aspectRatio": 1.5,
       "orientation": "landscape",
-      "dominantColor": "#4b5658",
+      "dominantColor": "#4a585a",
       "exif": null
     },
     {
@@ -399,7 +399,7 @@
       "height": 1333,
       "aspectRatio": 1.5,
       "orientation": "landscape",
-      "dominantColor": "#aea95f",
+      "dominantColor": "#b6b461",
       "exif": null
     },
     {
@@ -416,7 +416,7 @@
       "height": 1333,
       "aspectRatio": 1.5,
       "orientation": "landscape",
-      "dominantColor": "#7d6b5c",
+      "dominantColor": "#9a8976",
       "exif": null
     },
     {
@@ -433,7 +433,7 @@
       "height": 1333,
       "aspectRatio": 1.5,
       "orientation": "landscape",
-      "dominantColor": "#a28e77",
+      "dominantColor": "#b9a587",
       "exif": null
     }
   ]
