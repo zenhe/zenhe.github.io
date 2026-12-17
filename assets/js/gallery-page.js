@@ -8,76 +8,20 @@ import {
   initThemeToggle,
   loadPortfolioData,
   renderPhotoSkeletons,
-  shuffle,
 } from './shared.js';
 
-const COLS_STORAGE_KEY = 'he-gallery-cols';
-const VALID_COLS = new Set(['2', '3', '4']);
-
 let allPhotos = [];
-let shuffledPhotos = [];
 let visiblePhotos = [];
 let orderedCategories = [];
-
 let currentCategory = 'all';
-let currentOrientation = 'all';
-let currentSort = 'curated';
-let hasExifDates = false;
 
 const galleryTitleEl = document.getElementById('galleryTitle');
 const galleryCountEl = document.getElementById('galleryCount');
 const filtersEl = document.getElementById('filters');
-const orientationFilterEl = document.getElementById('orientationFilter');
-const sortSelectEl = document.getElementById('sortSelect');
-const densityToggleEl = document.getElementById('densityToggle');
 const photoGridEl = document.getElementById('photoGrid');
 const galleryStatusEl = document.getElementById('galleryStatus');
 
 const lightbox = createLightbox(() => visiblePhotos);
-
-function readStoredColumns() {
-  try {
-    const saved = window.localStorage.getItem(COLS_STORAGE_KEY);
-    if (saved && VALID_COLS.has(saved)) return saved;
-  } catch {
-    // Ignore storage access errors
-  }
-  return '3';
-}
-
-function writeStoredColumns(cols) {
-  try {
-    window.localStorage.setItem(COLS_STORAGE_KEY, cols);
-  } catch {
-    // Ignore storage access errors
-  }
-}
-
-function applyDensity(cols, persist = true) {
-  const normalized = VALID_COLS.has(String(cols)) ? String(cols) : '3';
-  if (photoGridEl) {
-    photoGridEl.dataset.columns = normalized;
-  }
-  if (densityToggleEl) {
-    densityToggleEl.querySelectorAll('button[data-cols]').forEach((button) => {
-      const active = button.dataset.cols === normalized;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
-  }
-  if (persist) {
-    writeStoredColumns(normalized);
-  }
-}
-
-function parseExifTimestamp(exif) {
-  const raw = exif && typeof exif.date === 'string' ? exif.date.trim() : '';
-  if (!raw) return 0;
-  // Convert standard EXIF "YYYY:MM:DD HH:MM:SS" to ISO-compatible string
-  const normalized = raw.replace(/^(\d{4}):(\d{2}):(\d{2})/, '$1-$2-$3').replace(' ', 'T');
-  const parsed = Date.parse(normalized);
-  return Number.isNaN(parsed) ? 0 : parsed;
-}
 
 function syncCategoryQueryParam(category) {
   try {
@@ -142,63 +86,17 @@ function updateFilterButtons() {
   });
 }
 
-function updateOrientationButtons() {
-  if (!orientationFilterEl) return;
-  orientationFilterEl.querySelectorAll('button[data-orientation]').forEach((button) => {
-    const active = button.dataset.orientation === currentOrientation;
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', String(active));
-  });
-}
-
-function updateSortOptions() {
-  if (!sortSelectEl) return;
-  const existingNewest = sortSelectEl.querySelector('option[value="newest"]');
-  if (hasExifDates && !existingNewest) {
-    const option = document.createElement('option');
-    option.value = 'newest';
-    option.textContent = 'Newest';
-    sortSelectEl.appendChild(option);
-  } else if (!hasExifDates && existingNewest) {
-    existingNewest.remove();
-    if (currentSort === 'newest') {
-      currentSort = 'curated';
-      sortSelectEl.value = 'curated';
-    }
-  }
-}
-
-function getOrderedBasePhotos() {
-  if (currentSort === 'shuffle') {
-    return shuffledPhotos;
-  }
-
-  if (currentSort === 'newest') {
-    return [...allPhotos].sort((a, b) => {
-      const diff = parseExifTimestamp(b.exif) - parseExifTimestamp(a.exif);
-      if (diff !== 0) return diff;
-      return (Number(a.id) || 0) - (Number(b.id) || 0);
-    });
-  }
-
-  // Curated order: preserve featured items first, then deterministic archive order
-  return [...allPhotos].sort((a, b) => {
+function computeVisiblePhotos() {
+  const curated = [...allPhotos].sort((a, b) => {
     if (a.featured !== b.featured) return a.featured ? -1 : 1;
     return (Number(a.id) || 0) - (Number(b.id) || 0);
   });
-}
 
-function computeVisiblePhotos() {
-  const base = getOrderedBasePhotos();
-  return base.filter((photo) => {
-    if (currentCategory !== 'all' && photo.category !== currentCategory) {
-      return false;
-    }
-    if (currentOrientation !== 'all' && photo.orientation !== currentOrientation) {
-      return false;
-    }
-    return true;
-  });
+  if (currentCategory === 'all') {
+    return curated;
+  }
+
+  return curated.filter((photo) => photo.category === currentCategory);
 }
 
 function renderEmptyState() {
@@ -211,22 +109,15 @@ function renderEmptyState() {
   galleryStatusEl.hidden = false;
   galleryStatusEl.innerHTML = `
     <div class="empty-state">
-      <h3>No matching frames</h3>
-      <p>No photographs match the current category and frame orientation filters.</p>
-      <button type="button" class="button button-subtle" id="resetFiltersBtn">Reset filters</button>
+      <h3>No frames yet</h3>
+      <p>There are no photographs in this collection yet.</p>
+      <button type="button" class="button button-subtle" id="resetFiltersBtn">View all photos</button>
     </div>
   `;
 
   const resetBtn = document.getElementById('resetFiltersBtn');
   if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      currentCategory = 'all';
-      currentOrientation = 'all';
-      syncCategoryQueryParam('all');
-      updateFilterButtons();
-      updateOrientationButtons();
-      renderGallery();
-    });
+    resetBtn.addEventListener('click', () => setCategory('all', true));
   }
 }
 
@@ -239,10 +130,11 @@ function renderGallery() {
   }
 
   if (galleryCountEl) {
-    const total = allPhotos.length;
-    galleryCountEl.textContent = `Showing ${visiblePhotos.length} of ${total} ${
-      total === 1 ? 'Photo' : 'Photos'
-    }`;
+    const count = visiblePhotos.length;
+    galleryCountEl.textContent =
+      currentCategory === 'all'
+        ? `${count} ${count === 1 ? 'Photo' : 'Photos'}`
+        : `${count} of ${allPhotos.length} ${allPhotos.length === 1 ? 'Photo' : 'Photos'}`;
   }
 
   if (!visiblePhotos.length) {
@@ -323,13 +215,9 @@ async function initGalleryData() {
     const data = await loadPortfolioData('photos.json');
     allPhotos = data.photos;
     orderedCategories = data.categories;
-    shuffledPhotos = shuffle(allPhotos);
-    hasExifDates = allPhotos.some((photo) => parseExifTimestamp(photo.exif) > 0);
 
     currentCategory = resolveCategoryFromQuery();
-    updateSortOptions();
     renderFilters();
-    updateOrientationButtons();
     renderGallery();
     handleHashDeepLink();
   } catch (error) {
@@ -337,44 +225,11 @@ async function initGalleryData() {
   }
 }
 
-function bindEvents() {
-  if (orientationFilterEl) {
-    orientationFilterEl.addEventListener('click', (event) => {
-      const button = event.target.closest('button[data-orientation]');
-      if (!button) return;
-      currentOrientation = button.dataset.orientation || 'all';
-      updateOrientationButtons();
-      renderGallery();
-    });
-  }
-
-  if (sortSelectEl) {
-    sortSelectEl.addEventListener('change', () => {
-      currentSort = sortSelectEl.value || 'curated';
-      if (currentSort === 'shuffle') {
-        shuffledPhotos = shuffle(allPhotos);
-      }
-      renderGallery();
-    });
-  }
-
-  if (densityToggleEl) {
-    densityToggleEl.addEventListener('click', (event) => {
-      const button = event.target.closest('button[data-cols]');
-      if (!button) return;
-      applyDensity(button.dataset.cols, true);
-    });
-  }
-
-  window.addEventListener('hashchange', handleHashDeepLink);
-}
-
 function init() {
   initThemeToggle('#themeToggle');
   initStickyHeader('.site-header');
   initBackToTop('#backToTop');
-  applyDensity(readStoredColumns(), false);
-  bindEvents();
+  window.addEventListener('hashchange', handleHashDeepLink);
   initGalleryData();
 }
 

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Gallery | He.</title>
-  <meta name="description" content="Browse the full photography archive by He., filterable by series, orientation, ordering, and layout density.">
+  <meta name="description" content="Browse the full photography archive by He., organized across street, urban, landscape, travel, and furry friends series.">
   <meta name="theme-color" content="#f3f1ec">
 
   <!-- Prevent theme flash before CSS paints -->
@@ -78,39 +78,8 @@
         <span class="gallery-count" id="galleryCount" aria-live="polite">Loading…</span>
       </div>
 
-      <div class="gallery-toolbar">
-        <div class="filters" id="filters" role="group" aria-label="Filter photographs by category"></div>
-
-        <div class="gallery-controls">
-          <div class="control-group">
-            <span class="control-label" id="orientationLabel">Frame</span>
-            <div class="segmented" id="orientationFilter" role="group" aria-labelledby="orientationLabel">
-              <button type="button" data-orientation="all" class="active" aria-pressed="true">All</button>
-              <button type="button" data-orientation="portrait" aria-pressed="false">Portrait</button>
-              <button type="button" data-orientation="landscape" aria-pressed="false">Landscape</button>
-            </div>
-          </div>
-
-          <div class="control-group">
-            <label class="control-label" for="sortSelect">Order</label>
-            <select id="sortSelect" class="control-select" aria-label="Sort order">
-              <option value="curated">Curated</option>
-              <option value="shuffle">Shuffle</option>
-            </select>
-          </div>
-
-          <div class="control-group density-group">
-            <span class="control-label" id="densityLabel">Layout</span>
-            <div class="density-toggle" id="densityToggle" role="group" aria-labelledby="densityLabel">
-              <button type="button" data-cols="2" aria-pressed="false" title="Editorial — 2 columns">2 col</button>
-              <button type="button" data-cols="3" class="active" aria-pressed="true" title="Classic — 3 columns">3 col</button>
-              <button type="button" data-cols="4" aria-pressed="false" title="Contact Sheet — 4 columns">4 col</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="photo-grid" id="photoGrid" data-columns="3"></div>
+      <div class="filters" id="filters" role="group" aria-label="Filter photographs by category"></div>
+      <div class="photo-grid" id="photoGrid"></div>
       <div id="galleryStatus" hidden></div>
     </section>
   </main>
