@@ -663,10 +663,35 @@ async function main() {
     const removedOptimized = cleanOrphans(optimizedDir, expectedByCategory, false);
     const removedThumbs = cleanOrphans(thumbsDir, expectedByCategory, true);
 
-    const payload = {
-        generatedAt: new Date().toISOString(),
+    const nextData = {
         categories: nonEmptyCategories,
         photos
+    };
+
+    let unchanged = false;
+    if (fs.existsSync(outputFile)) {
+        try {
+            const existing = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
+            const prevData = {
+                categories: existing.categories,
+                photos: existing.photos
+            };
+            unchanged = JSON.stringify(prevData) === JSON.stringify(nextData);
+        } catch {
+            unchanged = false;
+        }
+    }
+
+    if (unchanged) {
+        console.log(
+            `photos.json is already up to date (${photos.length} photos across ${nonEmptyCategories.length} categories).`
+        );
+        return;
+    }
+
+    const payload = {
+        generatedAt: new Date().toISOString(),
+        ...nextData
     };
 
     fs.writeFileSync(
