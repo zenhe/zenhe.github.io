@@ -1,0 +1,4 @@
+{
+  "_comment": "Optional per-photo metadata overrides keyed by relative path (e.g. 'urban/IMG_4548.webp') or filename ('IMG_4548.webp'). Supported fields: title, location, caption, featured (boolean).",
+  "photos": {}
+}

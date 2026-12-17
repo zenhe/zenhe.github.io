@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>404 · Frame Not Found | He.</title>
+  <meta name="description" content="The requested page could not be found in the He. photography portfolio.">
+  <meta name="theme-color" content="#f3f1ec">
+
+  <!-- Prevent theme flash before CSS paints -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('he-theme');
+        var theme =
+          saved === 'light' || saved === 'dark'
+            ? saved
+            : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+        document.documentElement.dataset.theme = theme;
+        var themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) {
+          themeMeta.setAttribute('content', theme === 'dark' ? '#111113' : '#f3f1ec');
+        }
+      } catch (e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+
+  <!-- Favicon -->
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+
+  <!-- Open Graph & Twitter -->
+  <meta property="og:title" content="404 · Frame Not Found | He.">
+  <meta property="og:description" content="The requested page could not be found in the He. photography portfolio.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://zenhe.github.io/404.html">
+  <meta property="og:image" content="https://zenhe.github.io/images/optimized/landscapes/IMG_9440.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="404 · Frame Not Found | He.">
+  <meta name="twitter:description" content="The requested page could not be found in the He. photography portfolio.">
+  <meta name="twitter:image" content="https://zenhe.github.io/images/optimized/landscapes/IMG_9440.webp">
+
+  <!-- Fonts & Styles -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <nav class="site-nav" aria-label="Primary">
+      <a class="logo" href="index.html">He<span class="dot">.</span></a>
+      <div class="nav-right">
+        <ul class="nav-links">
+          <li><a href="index.html">Home</a></li>
+          <li><a href="gallery.html">Gallery</a></li>
+          <li><a href="index.html#about">About</a></li>
+        </ul>
+        <button type="button" id="themeToggle" class="theme-toggle" aria-label="Switch to darkroom mode">
+          <span class="theme-toggle-label">Darkroom</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main" class="container not-found-wrap">
+    <section class="card not-found" aria-labelledby="notFoundTitle">
+      <p class="not-found-code">404 · Frame Not Found</p>
+      <h1 id="notFoundTitle">Out of frame<span class="dot">.</span></h1>
+      <p>The page or photograph you are looking for may have moved, or the link may be out of date.</p>
+      <div class="not-found-actions">
+        <a href="index.html" class="button button-dark">Return Home →</a>
+        <a href="gallery.html" class="button">Browse Gallery</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-meta">
+        <span>© 2026 He. All rights reserved.</span>
+        <span aria-hidden="true">·</span>
+        <span>Auckland, New Zealand</span>
+      </div>
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="gallery.html">Gallery</a>
+        <a href="index.html#about">About</a>
+        <a href="mailto:zenhestudio@gmail.com">Contact</a>
+      </div>
+    </div>
+  </footer>
+
+  <button type="button" id="backToTop" class="back-to-top" aria-label="Back to top">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="12" y1="19" x2="12" y2="5"></line>
+      <polyline points="5 12 12 5 19 12"></polyline>
+    </svg>
+  </button>
+
+  <script type="module">
+    import { initThemeToggle, initStickyHeader, initBackToTop } from './assets/js/shared.js';
+
+    initThemeToggle('#themeToggle');
+    initStickyHeader('.site-header');
+    initBackToTop('#backToTop');
+  </script>
+</body>
+</html>
