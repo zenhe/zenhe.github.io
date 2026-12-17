@@ -52,9 +52,10 @@ function cleanString(value) {
 }
 
 const FORCE_REGEN = process.argv.includes('--force');
+const KEEP_ORIGINALS = process.argv.includes('--keep-originals');
 
-function needsRegeneration(sourcePath, outputPath) {
-    if (FORCE_REGEN || !fs.existsSync(outputPath)) {
+function needsRegeneration(sourcePath, outputPath, force = false) {
+    if (force || FORCE_REGEN || !fs.existsSync(outputPath)) {
         return true;
     }
     // In CI (e.g. GitHub Actions checkout), file mtimes reflect alphabetical checkout order
@@ -439,9 +440,9 @@ elif cmd == "inspect":
     print(json.dumps({"width": w, "height": h, "dominantColor": color}))
 `;
 
-async function generateWebpVariant(inputPath, outputPath, maxSize, quality) {
+async function generateWebpVariant(inputPath, outputPath, maxSize, quality, force = false) {
     fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-    if (!needsRegeneration(inputPath, outputPath)) {
+    if (!needsRegeneration(inputPath, outputPath, force)) {
         return false;
     }
 
@@ -468,10 +469,23 @@ async function generateWebpVariant(inputPath, outputPath, maxSize, quality) {
     return true;
 }
 
-async function inspectImage(inputPath, optimizedPath, thumbPath) {
+async function extractExifFromFile(filePath) {
     if (sharp) {
-        const [originalMeta, optimizedMeta, colorResult] = await Promise.all([
-            sharp(inputPath).metadata(),
+        try {
+            const meta = await sharp(filePath).metadata();
+            const exifBuffer = meta.exif || extractJpegExifBuffer(filePath);
+            return parseExifBuffer(exifBuffer);
+        } catch {
+            // Fall through to raw JPEG parser
+        }
+    }
+    const exifBuffer = extractJpegExifBuffer(filePath);
+    return parseExifBuffer(exifBuffer);
+}
+
+async function inspectOptimizedImage(optimizedPath, thumbPath) {
+    if (sharp) {
+        const [optimizedMeta, colorResult] = await Promise.all([
             sharp(optimizedPath).metadata(),
             sharp(thumbPath)
                 .resize(1, 1, { fit: 'cover' })
@@ -481,12 +495,11 @@ async function inspectImage(inputPath, optimizedPath, thumbPath) {
         ]);
         const { data } = colorResult;
         const dominantColor = `#${data[0].toString(16).padStart(2, '0')}${data[1].toString(16).padStart(2, '0')}${data[2].toString(16).padStart(2, '0')}`;
-        const exifBuffer = originalMeta.exif || extractJpegExifBuffer(inputPath);
         return {
             width: Number(optimizedMeta.width),
             height: Number(optimizedMeta.height),
             dominantColor,
-            exif: parseExifBuffer(exifBuffer)
+            embeddedExif: parseExifBuffer(optimizedMeta.exif)
         };
     }
 
@@ -495,12 +508,11 @@ async function inspectImage(inputPath, optimizedPath, thumbPath) {
         stdio: ['ignore', 'pipe', 'inherit']
     });
     const parsed = JSON.parse(raw.trim());
-    const exifBuffer = extractJpegExifBuffer(inputPath);
     return {
         width: Number(parsed.width),
         height: Number(parsed.height),
         dominantColor: parsed.dominantColor,
-        exif: parseExifBuffer(exifBuffer)
+        embeddedExif: null
     };
 }
 
@@ -511,6 +523,26 @@ function getOrientation(width, height) {
         return 'square';
     }
     return width > height ? 'landscape' : 'portrait';
+}
+
+function loadExistingPhotosByPath() {
+    const byPath = new Map();
+    if (!fs.existsSync(outputFile)) {
+        return { raw: null, byPath };
+    }
+    try {
+        const raw = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
+        if (raw && Array.isArray(raw.photos)) {
+            for (const photo of raw.photos) {
+                if (photo && typeof photo.path === 'string') {
+                    byPath.set(photo.path, photo);
+                }
+            }
+        }
+        return { raw, byPath };
+    } catch {
+        return { raw: null, byPath };
+    }
 }
 
 function cleanOrphans(targetRoot, expectedByCategory, removeEmptyDirs) {
@@ -554,33 +586,28 @@ function cleanOrphans(targetRoot, expectedByCategory, removeEmptyDirs) {
 }
 
 // ---------------------------------------------------------------------------
-// Main pipeline
+// Stage 1: Ingest newly uploaded originals from images/originals/<category>/
+// Generates optimized (2000px) + thumb (900px), extracts EXIF, and cleans up
+// the raw original so large source files never bloat the Git repository.
 // ---------------------------------------------------------------------------
 
-async function main() {
-    if (!fs.existsSync(originalsDir)) {
-        throw new Error('images/originals folder not found');
-    }
-
-    if (!sharp) {
-        console.log('sharp not installed locally; using Python Pillow fallback for WebP generation.');
-    }
-
-    const metaMap = loadPhotoMeta();
-
-    const rawCategories = fs.readdirSync(originalsDir, { withFileTypes: true })
-        .filter(entry => entry.isDirectory() && !IGNORED_CATEGORIES.has(entry.name))
-        .map(entry => entry.name);
-
-    const orderedCategories = sortCategories(rawCategories);
-    const expectedByCategory = new Map();
-    const photos = [];
-    const nonEmptyCategories = [];
-
+async function ingestOriginals() {
+    const freshExifByPath = new Map();
+    const newlyGeneratedPaths = new Set();
     let optimizedGenerated = 0;
     let thumbsGenerated = 0;
+    let originalsCleaned = 0;
 
-    for (const category of orderedCategories) {
+    if (!fs.existsSync(originalsDir)) {
+        return { freshExifByPath, newlyGeneratedPaths, optimizedGenerated, thumbsGenerated, originalsCleaned };
+    }
+
+    const categories = fs.readdirSync(originalsDir, { withFileTypes: true })
+        .filter(entry => entry.isDirectory() && !IGNORED_CATEGORIES.has(entry.name))
+        .map(entry => entry.name)
+        .sort((a, b) => a.localeCompare(b));
+
+    for (const category of categories) {
         const categoryOriginalsDir = path.join(originalsDir, category);
         const files = fs.readdirSync(categoryOriginalsDir, { withFileTypes: true })
             .filter(entry => entry.isFile())
@@ -588,8 +615,97 @@ async function main() {
             .filter(filename => IMAGE_EXTENSIONS.has(path.extname(filename).toLowerCase()))
             .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
+        for (const filename of files) {
+            const baseName = path.basename(filename, path.extname(filename));
+            const outputFilename = `${baseName}.webp`;
+            const relOptimizedPath = `images/optimized/${category}/${outputFilename}`;
+
+            const inputPath = path.join(categoryOriginalsDir, filename);
+            const optimizedPath = path.join(optimizedDir, category, outputFilename);
+            const thumbPath = path.join(thumbsDir, category, outputFilename);
+
+            // Extract EXIF from the raw original before generating WebP variants & deleting the original.
+            const exif = await extractExifFromFile(inputPath);
+            freshExifByPath.set(relOptimizedPath, exif);
+
+            // Any image placed in images/originals/ is treated as an upload inbox item:
+            // always (re-)generate both variants so replacing a photo works cleanly.
+            if (await generateWebpVariant(inputPath, optimizedPath, MAX_OPTIMIZED_SIZE, OPTIMIZED_QUALITY, true)) {
+                optimizedGenerated++;
+                newlyGeneratedPaths.add(relOptimizedPath);
+                console.log(`Optimised: ${category}/${filename} -> ${relOptimizedPath}`);
+            }
+
+            if (await generateWebpVariant(inputPath, thumbPath, MAX_THUMB_SIZE, THUMB_QUALITY, true)) {
+                thumbsGenerated++;
+                console.log(`Thumbnail: ${category}/${filename} -> images/thumbs/${category}/${outputFilename}`);
+            }
+
+            if (!KEEP_ORIGINALS) {
+                fs.unlinkSync(inputPath);
+                originalsCleaned++;
+                console.log(`Cleaned processed original: images/originals/${category}/${filename}`);
+            }
+        }
+
+        // Remove empty category subfolder inside originals/ (preserves README.md if present).
+        if (!KEEP_ORIGINALS) {
+            const remaining = fs.readdirSync(categoryOriginalsDir);
+            if (remaining.length === 0) {
+                fs.rmdirSync(categoryOriginalsDir);
+            }
+        }
+    }
+
+    return { freshExifByPath, newlyGeneratedPaths, optimizedGenerated, thumbsGenerated, originalsCleaned };
+}
+
+// ---------------------------------------------------------------------------
+// Main pipeline (images/optimized is the single source of truth)
+// ---------------------------------------------------------------------------
+
+async function main() {
+    if (!sharp) {
+        console.log('sharp not installed locally; using Python Pillow fallback for WebP generation.');
+    }
+
+    const metaMap = loadPhotoMeta();
+    const { raw: existingPayload, byPath: existingByPath } = loadExistingPhotosByPath();
+
+    // Step 1: Process any newly uploaded raw originals and remove them after conversion.
+    const {
+        freshExifByPath,
+        newlyGeneratedPaths,
+        optimizedGenerated,
+        thumbsGenerated: inboxThumbsGenerated,
+        originalsCleaned
+    } = await ingestOriginals();
+
+    if (!fs.existsSync(optimizedDir)) {
+        throw new Error('images/optimized folder not found');
+    }
+
+    // Step 2: Scan images/optimized/ as the authoritative gallery catalog.
+    const rawCategories = fs.readdirSync(optimizedDir, { withFileTypes: true })
+        .filter(entry => entry.isDirectory() && !IGNORED_CATEGORIES.has(entry.name))
+        .map(entry => entry.name);
+
+    const orderedCategories = sortCategories(rawCategories);
+    const expectedThumbsByCategory = new Map();
+    const photos = [];
+    const nonEmptyCategories = [];
+    let thumbsGenerated = inboxThumbsGenerated;
+
+    for (const category of orderedCategories) {
+        const categoryOptimizedDir = path.join(optimizedDir, category);
+        const files = fs.readdirSync(categoryOptimizedDir, { withFileTypes: true })
+            .filter(entry => entry.isFile())
+            .map(entry => entry.name)
+            .filter(filename => path.extname(filename).toLowerCase() === '.webp')
+            .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
         const expectedSet = new Set();
-        expectedByCategory.set(category, expectedSet);
+        expectedThumbsByCategory.set(category, expectedSet);
 
         if (files.length === 0) {
             continue;
@@ -600,27 +716,44 @@ async function main() {
         const categoryLabel = formatCategory(category);
         let categoryIndex = 0;
 
-        for (const filename of files) {
-            const baseName = path.basename(filename, path.extname(filename));
-            const outputFilename = `${baseName}.webp`;
+        for (const outputFilename of files) {
             expectedSet.add(outputFilename);
 
-            const inputPath = path.join(categoryOriginalsDir, filename);
-            const optimizedPath = path.join(optimizedDir, category, outputFilename);
+            const relOptimizedPath = `images/optimized/${category}/${outputFilename}`;
+            const relThumbPath = `images/thumbs/${category}/${outputFilename}`;
+            const optimizedPath = path.join(categoryOptimizedDir, outputFilename);
             const thumbPath = path.join(thumbsDir, category, outputFilename);
 
-            if (await generateWebpVariant(inputPath, optimizedPath, MAX_OPTIMIZED_SIZE, OPTIMIZED_QUALITY)) {
-                optimizedGenerated++;
-                console.log(`Optimised: ${category}/${filename} -> images/optimized/${category}/${outputFilename}`);
+            // Backfill missing thumbnail if a .webp was added directly to images/optimized/.
+            if (!fs.existsSync(thumbPath)) {
+                if (await generateWebpVariant(optimizedPath, thumbPath, MAX_THUMB_SIZE, THUMB_QUALITY, true)) {
+                    thumbsGenerated++;
+                    console.log(`Thumbnail backfilled: ${relOptimizedPath} -> ${relThumbPath}`);
+                }
             }
 
-            if (await generateWebpVariant(inputPath, thumbPath, MAX_THUMB_SIZE, THUMB_QUALITY)) {
-                thumbsGenerated++;
-                console.log(`Thumbnail: ${category}/${filename} -> images/thumbs/${category}/${outputFilename}`);
+            const existingPhoto = existingByPath.get(relOptimizedPath) || null;
+            const wasNewlyGenerated = newlyGeneratedPaths.has(relOptimizedPath);
+            const { width, height, dominantColor: computedColor, embeddedExif } =
+                await inspectOptimizedImage(optimizedPath, thumbPath);
+
+            // Keep existing dominantColor for unchanged photos to avoid 1-bit Pillow vs sharp drift.
+            const dominantColor =
+                !wasNewlyGenerated && !FORCE_REGEN && existingPhoto && typeof existingPhoto.dominantColor === 'string'
+                    ? existingPhoto.dominantColor
+                    : computedColor;
+
+            // Preserve EXIF: prefer freshly extracted from raw original, then cached EXIF from photos.json.
+            let exif = null;
+            if (freshExifByPath.has(relOptimizedPath)) {
+                exif = freshExifByPath.get(relOptimizedPath);
+            } else if (existingPhoto && existingPhoto.exif && typeof existingPhoto.exif === 'object') {
+                exif = existingPhoto.exif;
+            } else if (embeddedExif) {
+                exif = embeddedExif;
             }
 
-            const { width, height, dominantColor, exif } = await inspectImage(inputPath, optimizedPath, thumbPath);
-            const override = resolvePhotoOverride(metaMap, category, filename, outputFilename);
+            const override = resolvePhotoOverride(metaMap, category, outputFilename, outputFilename);
 
             categoryIndex++;
             const paddedIndex = String(categoryIndex).padStart(2, '0');
@@ -638,8 +771,8 @@ async function main() {
                 id: photos.length + 1,
                 slug,
                 category,
-                path: `images/optimized/${category}/${outputFilename}`,
-                thumb: `images/thumbs/${category}/${outputFilename}`,
+                path: relOptimizedPath,
+                thumb: relThumbPath,
                 title: customTitle,
                 alt: customTitle || `${categoryLabel} photography — frame ${categoryIndex}`,
                 location: customLocation,
@@ -660,8 +793,8 @@ async function main() {
         }
     }
 
-    const removedOptimized = cleanOrphans(optimizedDir, expectedByCategory, false);
-    const removedThumbs = cleanOrphans(thumbsDir, expectedByCategory, true);
+    // Step 3: Prune only orphaned thumbnails (images/optimized is never auto-deleted).
+    const removedThumbs = cleanOrphans(thumbsDir, expectedThumbsByCategory, true);
 
     const nextData = {
         categories: nonEmptyCategories,
@@ -669,22 +802,18 @@ async function main() {
     };
 
     let unchanged = false;
-    if (fs.existsSync(outputFile)) {
-        try {
-            const existing = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
-            const prevData = {
-                categories: existing.categories,
-                photos: existing.photos
-            };
-            unchanged = JSON.stringify(prevData) === JSON.stringify(nextData);
-        } catch {
-            unchanged = false;
-        }
+    if (existingPayload && typeof existingPayload === 'object') {
+        const prevData = {
+            categories: existingPayload.categories,
+            photos: existingPayload.photos
+        };
+        unchanged = JSON.stringify(prevData) === JSON.stringify(nextData);
     }
 
     if (unchanged) {
         console.log(
-            `photos.json is already up to date (${photos.length} photos across ${nonEmptyCategories.length} categories).`
+            `photos.json is already up to date (${photos.length} photos across ${nonEmptyCategories.length} categories` +
+            `${originalsCleaned ? `, ${originalsCleaned} originals cleaned` : ''}).`
         );
         return;
     }
@@ -703,7 +832,7 @@ async function main() {
     console.log(
         `Generated photos.json: ${photos.length} photos across ${nonEmptyCategories.length} categories ` +
         `(${optimizedGenerated} optimized, ${thumbsGenerated} thumbs generated, ` +
-        `${removedOptimized + removedThumbs} orphans removed).`
+        `${originalsCleaned} originals cleaned, ${removedThumbs} orphan thumbs removed).`
     );
 }
 
