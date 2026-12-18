@@ -432,6 +432,7 @@ figure {
   align-items: center;
   justify-content: center;
   gap: 7px;
+  min-width: 112px;
   height: 32px;
   padding: 0 11px;
   border-radius: var(--radius-ui);
@@ -469,14 +470,16 @@ figure {
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1.85fr) minmax(290px, 0.72fr);
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto auto;
   grid-template-areas:
     "plate identity"
     "plate colophon";
   column-gap: clamp(32px, 4vw, 56px);
   row-gap: var(--space-5);
   align-items: start;
-  padding: var(--space-3) 0 var(--space-4);
+  align-content: center;
+  min-height: min(calc(100svh - var(--header-height) - var(--space-5)), 800px);
+  padding: var(--space-3) 0 var(--space-5);
 }
 
 .hero-identity {
@@ -810,6 +813,7 @@ figure {
   display: flex;
   flex-direction: column;
   gap: var(--grid-gap);
+  min-height: max(58vh, 520px);
 }
 
 .photo-row {
@@ -970,6 +974,9 @@ figure {
 }
 
 .about-stat {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
   padding: 0 var(--space-4);
 }
 
@@ -1232,7 +1239,8 @@ figure {
   line-height: 1.65;
   color: var(--ink-muted);
   margin: var(--space-3) 0 0;
-  max-width: 38ch;
+  max-width: 48ch;
+  text-wrap: pretty;
 }
 
 .exploring-action {
@@ -1754,7 +1762,10 @@ html.zen-lightbox-open {
       "plate"
       "colophon";
     row-gap: var(--space-5);
+    min-height: 0;
+    align-content: start;
     padding-top: var(--space-2);
+    padding-bottom: var(--space-4);
   }
 
   .hero-identity {
@@ -1818,6 +1829,7 @@ html.zen-lightbox-open {
   }
 
   .theme-toggle {
+    min-width: 0;
     width: 34px;
     height: 34px;
     padding: 0;
