@@ -1,12 +1,12 @@
 import {
   createLightbox,
-  createPhotoCard,
   formatCategory,
   getPhotoSlugFromHash,
   initBackToTop,
   initStickyHeader,
   initThemeToggle,
   loadPortfolioData,
+  renderJustifiedGrid,
   renderPhotoSkeletons,
 } from './shared.js';
 
@@ -62,7 +62,7 @@ function renderFilters() {
     labelSpan.textContent = label;
     const countSpan = document.createElement('span');
     countSpan.className = 'filter-count';
-    countSpan.textContent = `(${count})`;
+    countSpan.textContent = String(count);
 
     button.append(labelSpan, countSpan);
     button.addEventListener('click', () => {
@@ -149,14 +149,7 @@ function renderGallery() {
   if (!photoGridEl) return;
 
   photoGridEl.hidden = false;
-  photoGridEl.innerHTML = '';
-
-  const fragment = document.createDocumentFragment();
-  visiblePhotos.forEach((photo, index) => {
-    const card = createPhotoCard(photo, index, (idx) => lightbox.open(idx, visiblePhotos));
-    fragment.appendChild(card);
-  });
-  photoGridEl.appendChild(fragment);
+  renderJustifiedGrid(photoGridEl, visiblePhotos, (idx) => lightbox.open(idx, visiblePhotos));
 }
 
 function setCategory(category, updateUrl = true) {

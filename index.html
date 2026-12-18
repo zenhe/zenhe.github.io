@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>He. | Photography Portfolio</title>
   <meta name="description" content="Editorial photography portfolio of He., based in Auckland, New Zealand. Capturing urban geometry, street life, quiet landscapes, travel, and everyday moments.">
-  <meta name="theme-color" content="#f3f1ec">
+  <meta name="theme-color" content="#f5f3ee">
 
   <!-- Prevent theme flash before CSS paints -->
   <script>
@@ -21,7 +21,7 @@
         document.documentElement.dataset.theme = theme;
         var themeMeta = document.querySelector('meta[name="theme-color"]');
         if (themeMeta) {
-          themeMeta.setAttribute('content', theme === 'dark' ? '#111113' : '#f3f1ec');
+          themeMeta.setAttribute('content', theme === 'dark' ? '#0e0e10' : '#f5f3ee');
         }
       } catch (e) {
         document.documentElement.dataset.theme = 'light';
@@ -46,7 +46,7 @@
   <!-- Fonts & Styles -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/photoswipe@5.4.4/dist/photoswipe.css">
   <link rel="stylesheet" href="assets/css/styles.css">
 </head>
@@ -70,134 +70,134 @@
   </header>
 
   <main id="main" class="container page-content">
-    <section class="hero card" id="home" aria-label="Featured photograph">
-      <div class="hero-content">
-        <div class="hero-copy">
-          <p class="small-title">Photography Portfolio</p>
-          <h1>He<span class="dot">.</span></h1>
-          <p class="hero-text">Capturing moments,<br>one frame at a time.</p>
+    <section class="hero" id="home" aria-label="Featured photograph">
+      <div class="hero-identity">
+        <p class="eyebrow">Photography Portfolio</p>
+        <h1>He<span class="dot">.</span></h1>
+        <p class="hero-tagline">Capturing moments,<br>one frame at a time.</p>
+      </div>
 
-          <div class="hero-feature">
-            <p class="hero-feature-label">✦ Currently Featured</p>
-            <h2 id="featuredTitle">Featured</h2>
-            <p class="hero-feature-desc" id="featuredDescription">A selection of moments from the gallery.</p>
-            <p class="hero-exif" id="featuredExif"></p>
-          </div>
+      <figure class="hero-plate" id="heroPhotoWrap">
+        <button type="button" class="hero-photo-btn" id="heroPhotoBtn" aria-label="Open featured photograph in lightbox">
+          <img
+            class="hero-photo"
+            id="heroPhoto"
+            src="images/thumbs/landscapes/IMG_9440.webp"
+            width="2000"
+            height="1125"
+            alt="Featured landscape photograph"
+            loading="eager"
+            decoding="async"
+          >
+        </button>
+      </figure>
 
-          <div class="hero-actions">
-            <a href="#gallery" class="button button-dark" id="featuredButton">Explore Featured →</a>
-            <a href="gallery.html" class="button" id="exploreGalleryButton">Explore Gallery →</a>
-          </div>
+      <div class="hero-colophon">
+        <div class="hero-colophon-meta">
+          <span class="hero-counter" id="heroCounter" aria-live="polite">01 / 01</span>
+          <button type="button" id="cycleHeroBtn" class="hero-cycle-btn" aria-label="Show next featured frame">
+            <span>Next frame</span>
+            <span class="hero-cycle-arrow" aria-hidden="true">→</span>
+          </button>
         </div>
 
-        <div class="hero-photo-wrap" id="heroPhotoWrap">
-          <button type="button" class="hero-photo-btn" id="heroPhotoBtn" aria-label="Open featured photograph in lightbox">
-            <img
-              class="hero-photo"
-              id="heroPhoto"
-              src="images/thumbs/landscapes/IMG_9440.webp"
-              alt="Featured landscape photograph"
-              loading="eager"
-              decoding="async"
-            >
-          </button>
+        <h2 class="hero-series-title" id="featuredTitle">Featured</h2>
+        <p class="hero-feature-desc" id="featuredDescription">A selection of moments from the gallery.</p>
+        <p class="hero-exif" id="featuredExif"></p>
 
-          <div class="hero-photo-controls">
-            <button type="button" id="cycleHeroBtn" class="hero-cycle-btn" aria-label="Show next featured frame">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="23 4 23 10 17 10"></polyline>
-                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-              </svg>
-              <span>Next frame</span>
-            </button>
-          </div>
+        <div class="hero-actions">
+          <a href="#gallery" class="button button-primary" id="featuredButton">Explore Featured →</a>
+          <a href="gallery.html" class="text-link" id="exploreGalleryButton">Full Archive →</a>
         </div>
       </div>
     </section>
 
-    <section class="bottom-grid">
-      <div class="gallery card" id="gallery" aria-labelledby="galleryHeading">
-        <div class="gallery-header">
-          <h2 id="galleryHeading"><a href="gallery.html">Gallery →</a></h2>
-          <span class="gallery-count" id="galleryPreviewCount" aria-live="polite"></span>
+    <section class="editorial-section gallery-section" id="gallery" aria-labelledby="galleryHeading">
+      <div class="section-header">
+        <div class="section-title-group">
+          <p class="eyebrow">01 / Selected Works</p>
+          <h2 id="galleryHeading"><a href="gallery.html">Gallery</a></h2>
         </div>
-
-        <div class="filters" id="filters" role="group" aria-label="Filter photographs by category"></div>
-        <div class="photo-grid" id="photoGrid"></div>
-        <div id="galleryStatus" hidden></div>
-
-        <div class="gallery-preview-footer" id="galleryPreviewFooter" hidden>
-          <p class="gallery-preview-note" id="galleryPreviewNote"></p>
-          <a href="gallery.html" class="button button-subtle" id="fullGalleryCta">View All Photos in Full Gallery →</a>
-        </div>
+        <span class="gallery-count" id="galleryPreviewCount" aria-live="polite"></span>
       </div>
 
-      <aside class="side" aria-label="About the photographer">
-        <section class="about card" id="about" aria-labelledby="aboutHeading">
-          <div class="about-header">
-            <p class="about-label">About</p>
-            <h2 id="aboutHeading">He<span class="dot">.</span></h2>
+      <div class="filters" id="filters" role="group" aria-label="Filter photographs by category"></div>
+      <div class="photo-grid" id="photoGrid"></div>
+      <div id="galleryStatus" hidden></div>
+
+      <div class="gallery-preview-footer" id="galleryPreviewFooter" hidden>
+        <p class="gallery-preview-note" id="galleryPreviewNote"></p>
+        <a href="gallery.html" class="button" id="fullGalleryCta">View All Photos in Full Gallery →</a>
+      </div>
+    </section>
+
+    <section class="editorial-section colophon-spread" aria-label="About and archive index">
+      <article class="about" id="about" aria-labelledby="aboutHeading">
+        <div class="section-title-group">
+          <p class="eyebrow">02 / About</p>
+          <h2 id="aboutHeading">He<span class="dot">.</span></h2>
+        </div>
+
+        <p class="about-intro">Photography is how I slow down and pay attention.</p>
+        <p class="about-body">I photograph people, places, cities and the small moments that make life interesting.</p>
+        <p class="about-location">Based in Auckland, New Zealand</p>
+
+        <dl class="about-stats">
+          <div class="about-stat">
+            <dd class="number" id="photoCount">—</dd>
+            <dt class="label">Photos</dt>
           </div>
-
-          <p class="about-intro">Photography is how I slow down and pay attention.</p>
-          <p class="about-body">I photograph people, places, cities and the small moments that make life interesting.</p>
-          <p class="about-location">Based in Auckland, New Zealand</p>
-
-          <div class="about-stats">
-            <div class="about-stat">
-              <div class="number" id="photoCount">—</div>
-              <div class="label">Photos</div>
-            </div>
-            <div class="about-stat">
-              <div class="number" id="categoryCount">—</div>
-              <div class="label">Categories</div>
-            </div>
-            <div class="about-stat">
-              <div class="number">2018</div>
-              <div class="label">Started</div>
-            </div>
+          <div class="about-stat">
+            <dd class="number" id="categoryCount">—</dd>
+            <dt class="label">Series</dt>
           </div>
-
-          <div class="about-contact">
-            <p class="about-contact-label">Contact</p>
-            <div class="contact-row">
-              <a href="mailto:zenhestudio@gmail.com">zenhestudio@gmail.com</a>
-              <button
-                type="button"
-                id="copyEmailBtn"
-                class="copy-email-btn"
-                aria-label="Copy email address zenhestudio@gmail.com"
-              >
-                Copy
-              </button>
-            </div>
+          <div class="about-stat">
+            <dd class="number">2018</dd>
+            <dt class="label">Started</dt>
           </div>
-        </section>
+        </dl>
 
-        <section class="side-card series-card card" id="seriesCard" aria-labelledby="seriesHeading" hidden>
-          <div class="side-card-header">
+        <div class="about-contact">
+          <p class="eyebrow about-contact-label">Contact</p>
+          <div class="contact-row">
+            <a href="mailto:zenhestudio@gmail.com">zenhestudio@gmail.com</a>
+            <button
+              type="button"
+              id="copyEmailBtn"
+              class="copy-email-btn"
+              aria-label="Copy email address zenhestudio@gmail.com"
+            >
+              Copy
+            </button>
+          </div>
+        </div>
+      </article>
+
+      <aside class="colophon-rail" aria-label="Collections and equipment">
+        <section class="colophon-block series-block" id="seriesCard" aria-labelledby="seriesHeading" hidden>
+          <div class="colophon-block-header">
             <div>
-              <p class="side-card-label">Series Index</p>
+              <p class="eyebrow">Series Index</p>
               <h3 id="seriesHeading">Collections</h3>
             </div>
-            <a href="gallery.html" class="side-card-link">Full Archive →</a>
+            <a href="gallery.html" class="text-link">Full Archive →</a>
           </div>
           <ol class="series-list" id="seriesList"></ol>
         </section>
 
-        <section class="side-card gear-card card" id="gearCard" aria-labelledby="gearHeading" hidden>
-          <div class="side-card-header">
+        <section class="colophon-block gear-block" id="gearCard" aria-labelledby="gearHeading" hidden>
+          <div class="colophon-block-header">
             <div>
-              <p class="side-card-label">In the Bag</p>
+              <p class="eyebrow">In the Bag</p>
               <h3 id="gearHeading">Kit &amp; Optics</h3>
             </div>
-            <span class="side-card-meta">From EXIF</span>
+            <span class="colophon-meta">From EXIF</span>
           </div>
           <div class="gear-groups" id="gearGroups"></div>
         </section>
 
-        <section class="exploring card" id="exploringCard" aria-labelledby="exploringTitle">
-          <p class="exploring-label" id="exploringLabel">Upcoming Series</p>
+        <section class="colophon-block exploring-block" id="exploringCard" aria-labelledby="exploringTitle">
+          <p class="eyebrow" id="exploringLabel">Upcoming Series</p>
           <h3 id="exploringTitle">Portraits</h3>
           <p class="exploring-body" id="exploringBody">Currently shooting &amp; curating the first portrait set.</p>
           <div class="exploring-action" id="exploringAction" hidden></div>
@@ -223,7 +223,7 @@
   </footer>
 
   <button type="button" id="backToTop" class="back-to-top" aria-label="Back to top">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <line x1="12" y1="19" x2="12" y2="5"></line>
       <polyline points="5 12 12 5 19 12"></polyline>
     </svg>

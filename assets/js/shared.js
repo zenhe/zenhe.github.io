@@ -210,7 +210,7 @@ function resolveInitialTheme() {
 }
 
 function syncThemeColorMeta(isDark) {
-  const color = isDark ? '#111113' : '#f3f1ec';
+  const color = isDark ? '#0e0e10' : '#f5f3ee';
   const existing = document.querySelectorAll('meta[name="theme-color"]');
   existing.forEach((node) => node.remove());
   const nextMeta = document.createElement('meta');
@@ -429,6 +429,7 @@ export async function loadPortfolioData(url = 'photos.json') {
 export function createPhotoCard(photo, index, onOpen) {
   const width = Number(photo.width) > 0 ? Number(photo.width) : 3;
   const height = Number(photo.height) > 0 ? Number(photo.height) : 2;
+  const ratio = Number(photo.aspectRatio) > 0 ? Number(photo.aspectRatio) : width / height;
   const categoryLabel = formatCategory(photo.category);
   const altText = photo.alt || photo.title || `${categoryLabel} photograph`;
   const shortExif = formatExifShort(photo.exif);
@@ -440,7 +441,8 @@ export function createPhotoCard(photo, index, onOpen) {
   if (photo.slug) card.dataset.slug = photo.slug;
   if (photo.category) card.dataset.category = photo.category;
   card.setAttribute('aria-label', `View ${altText}`);
-  card.style.aspectRatio = `${width} / ${height}`;
+  card.style.setProperty('--photo-ratio', String(ratio));
+  card.style.setProperty('--photo-aspect', `${width} / ${height}`);
   if (photo.dominantColor) {
     card.style.setProperty('--photo-bg', photo.dominantColor);
   }
@@ -455,6 +457,7 @@ export function createPhotoCard(photo, index, onOpen) {
 
   const markLoaded = () => {
     img.classList.add('is-loaded');
+    card.classList.add('is-loaded');
   };
 
   img.addEventListener('load', markLoaded, { once: true });
@@ -502,21 +505,217 @@ export function createPhotoCard(photo, index, onOpen) {
   return card;
 }
 
+function getGridLayoutSpec(containerWidth) {
+  if (containerWidth < 640) {
+    return { bucket: 'mobile', width: containerWidth, targetHeight: 320, gap: 18, maxPerRow: 1 };
+  }
+  if (containerWidth < 1040) {
+    return { bucket: 'tablet', width: containerWidth, targetHeight: 300, gap: 14, maxPerRow: 3 };
+  }
+  return { bucket: 'desktop', width: containerWidth, targetHeight: 380, gap: 18, maxPerRow: 4 };
+}
+
 /**
- * Render varied-aspect-ratio placeholder skeletons into a grid container.
+ * Partition photos into balanced justified rows using dynamic programming on
+ * natural aspect ratios so no photo is cropped and row heights remain harmonious.
+ * @param {Array<object>} photos
+ * @param {number} containerWidth
+ * @returns {Array<{items: Array<{photo: object, index: number}>, incomplete: boolean, maxWidth: number|null}>}
+ */
+function packJustifiedRows(photos, containerWidth) {
+  const n = photos.length;
+  if (!n) return [];
+
+  const { bucket, width, targetHeight, gap, maxPerRow } = getGridLayoutSpec(containerWidth);
+  if (bucket === 'mobile') {
+    return photos.map((photo, index) => ({
+      items: [{ photo, index }],
+      incomplete: false,
+      maxWidth: null,
+    }));
+  }
+
+  const ratios = photos.map((p) => {
+    const w = Number(p.width) > 0 ? Number(p.width) : 3;
+    const h = Number(p.height) > 0 ? Number(p.height) : 2;
+    return Number(p.aspectRatio) > 0 ? Number(p.aspectRatio) : w / h;
+  });
+
+  const dp = new Array(n + 1).fill(Infinity);
+  const nextBreak = new Array(n).fill(n);
+  dp[n] = 0;
+
+  for (let i = n - 1; i >= 0; i -= 1) {
+    let ratioSum = 0;
+    const limit = Math.min(n, i + maxPerRow);
+
+    for (let j = i + 1; j <= limit; j += 1) {
+      ratioSum += ratios[j - 1];
+      const count = j - i;
+      const availWidth = Math.max(120, width - gap * (count - 1));
+      const rowHeight = availWidth / ratioSum;
+      const isLastRow = j === n;
+
+      let cost;
+      if (isLastRow && rowHeight > targetHeight * 1.24) {
+        const cappedWidth = ratioSum * targetHeight + gap * (count - 1);
+        const emptiness = Math.max(0, 1 - cappedWidth / width);
+        cost = emptiness * emptiness * 1.8 + (count === 1 && n >= 2 ? 0.9 : 0);
+      } else {
+        const logDiff = Math.log(rowHeight / targetHeight);
+        cost = logDiff * logDiff * 4.2;
+        if (rowHeight > targetHeight * 1.42) {
+          cost += count === 1 ? 6 : 12;
+        } else if (rowHeight < targetHeight * 0.56) {
+          cost += 12;
+        }
+      }
+
+      const total = cost + dp[j];
+      if (total < dp[i]) {
+        dp[i] = total;
+        nextBreak[i] = j;
+      }
+    }
+  }
+
+  const rows = [];
+  let cursor = 0;
+  while (cursor < n) {
+    const end = nextBreak[cursor];
+    const slice = [];
+    let ratioSum = 0;
+    for (let k = cursor; k < end; k += 1) {
+      slice.push({ photo: photos[k], index: k });
+      ratioSum += ratios[k];
+    }
+    const count = slice.length;
+    const availWidth = Math.max(120, width - gap * (count - 1));
+    const justifiedHeight = availWidth / ratioSum;
+    const isLastRow = end === n;
+    const incomplete = isLastRow && justifiedHeight > targetHeight * 1.24;
+    const maxWidth = incomplete
+      ? Math.round(ratioSum * targetHeight * 1.08 + gap * (count - 1))
+      : null;
+
+    rows.push({ items: slice, incomplete, maxWidth });
+    cursor = end;
+  }
+
+  return rows;
+}
+
+const justifiedGridState = new WeakMap();
+
+function buildJustifiedRowsDom(container, photos, onOpen) {
+  const rectWidth = container.getBoundingClientRect().width;
+  const effectiveWidth =
+    rectWidth > 0 ? rectWidth : Math.min(1360, Math.max(320, window.innerWidth - 80));
+  const { bucket } = getGridLayoutSpec(effectiveWidth);
+  const rows = packJustifiedRows(photos, effectiveWidth);
+
+  container.innerHTML = '';
+  const fragment = document.createDocumentFragment();
+
+  for (const row of rows) {
+    const rowEl = document.createElement('div');
+    rowEl.className = row.incomplete ? 'photo-row photo-row--incomplete' : 'photo-row';
+    if (row.incomplete && row.maxWidth) {
+      rowEl.style.setProperty('--row-max-width', `${row.maxWidth}px`);
+    }
+    for (const { photo, index } of row.items) {
+      rowEl.appendChild(createPhotoCard(photo, index, onOpen));
+    }
+    fragment.appendChild(rowEl);
+  }
+
+  container.appendChild(fragment);
+  return bucket;
+}
+
+/**
+ * Render an aspect-ratio-preserving justified editorial grid that reflows cleanly
+ * across desktop, tablet, and single-column mobile breakpoints without cropping.
+ * @param {HTMLElement|null} container
+ * @param {Array<object>} photos
+ * @param {(index: number, photo: object) => void} onOpen
+ */
+export function renderJustifiedGrid(container, photos, onOpen) {
+  if (!container) return;
+
+  const bucket = buildJustifiedRowsDom(container, photos, onOpen);
+  let state = justifiedGridState.get(container);
+  if (!state) {
+    state = { photos, onOpen, bucket, observer: null };
+    justifiedGridState.set(container, state);
+
+    if (typeof ResizeObserver === 'function') {
+      state.observer = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        const nextWidth = entry ? entry.contentRect.width : container.getBoundingClientRect().width;
+        if (!nextWidth) return;
+        const nextBucket = getGridLayoutSpec(nextWidth).bucket;
+        if (nextBucket !== state.bucket && state.photos.length) {
+          state.bucket = buildJustifiedRowsDom(container, state.photos, state.onOpen);
+        }
+      });
+      state.observer.observe(container);
+    }
+  } else {
+    state.photos = photos;
+    state.onOpen = onOpen;
+    state.bucket = bucket;
+  }
+}
+
+/**
+ * Render justified editorial placeholder skeleton rows into a grid container.
  * @param {Element|null} container
  * @param {number} [count=9]
  */
 export function renderPhotoSkeletons(container, count = 9) {
   if (!container) return;
-  const ratios = ['4 / 3', '2 / 3', '3 / 2', '4 / 5', '3 / 2', '3 / 4'];
+  const rowPatterns = [
+    [
+      { ratio: 1.5, aspect: '3 / 2' },
+      { ratio: 0.666, aspect: '2 / 3' },
+      { ratio: 1.5, aspect: '3 / 2' },
+    ],
+    [
+      { ratio: 0.666, aspect: '2 / 3' },
+      { ratio: 1.5, aspect: '3 / 2' },
+      { ratio: 0.666, aspect: '2 / 3' },
+      { ratio: 0.666, aspect: '2 / 3' },
+    ],
+    [
+      { ratio: 1.5, aspect: '3 / 2' },
+      { ratio: 1.5, aspect: '3 / 2' },
+      { ratio: 0.666, aspect: '2 / 3' },
+    ],
+  ];
+
   container.innerHTML = '';
-  for (let i = 0; i < count; i += 1) {
-    const el = document.createElement('div');
-    el.className = 'photo-skeleton';
-    el.style.aspectRatio = ratios[i % ratios.length];
-    el.setAttribute('aria-hidden', 'true');
-    container.appendChild(el);
+  let rendered = 0;
+  let patternIndex = 0;
+
+  while (rendered < count) {
+    const pattern = rowPatterns[patternIndex % rowPatterns.length];
+    const rowEl = document.createElement('div');
+    rowEl.className = 'photo-row';
+    rowEl.setAttribute('aria-hidden', 'true');
+
+    for (const item of pattern) {
+      if (rendered >= count) break;
+      const el = document.createElement('div');
+      el.className = 'photo-skeleton';
+      el.style.setProperty('--photo-ratio', String(item.ratio));
+      el.style.setProperty('--photo-aspect', item.aspect);
+      rowEl.appendChild(el);
+      rendered += 1;
+    }
+
+    container.appendChild(rowEl);
+    patternIndex += 1;
   }
 }
 

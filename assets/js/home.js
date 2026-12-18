@@ -1,7 +1,6 @@
 import {
   CATEGORY_DESCRIPTIONS,
   createLightbox,
-  createPhotoCard,
   formatCategory,
   formatExifSummary,
   getPhotoSlugFromHash,
@@ -10,6 +9,7 @@ import {
   initStickyHeader,
   initThemeToggle,
   loadPortfolioData,
+  renderJustifiedGrid,
   renderPhotoSkeletons,
   shuffle,
 } from './shared.js';
@@ -26,11 +26,11 @@ let heroPool = [];
 let heroIndex = 0;
 let heroSwitchToken = 0;
 
-const heroSection = document.getElementById('home');
 const featuredTitleEl = document.getElementById('featuredTitle');
 const featuredDescriptionEl = document.getElementById('featuredDescription');
 const featuredExifEl = document.getElementById('featuredExif');
 const featuredButtonEl = document.getElementById('featuredButton');
+const heroCounterEl = document.getElementById('heroCounter');
 const heroPhotoBtnEl = document.getElementById('heroPhotoBtn');
 const heroPhotoEl = document.getElementById('heroPhoto');
 const cycleHeroBtnEl = document.getElementById('cycleHeroBtn');
@@ -73,18 +73,6 @@ function scrollToGallery() {
   });
 }
 
-function toCssUrl(path) {
-  if (!path) return 'none';
-  let resolved = String(path);
-  try {
-    resolved = new URL(resolved, window.location.href).href;
-  } catch {
-    // Keep original path if URL construction fails
-  }
-  const safe = resolved.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  return `url("${safe}")`;
-}
-
 function buildHeroPool(photos) {
   const featured = photos.filter((photo) => photo.featured);
   const landscapes = photos.filter((photo) => photo.orientation === 'landscape');
@@ -118,6 +106,11 @@ function renderHeroFrame(animate = false) {
   const exifSummary = formatExifSummary(photo.exif);
   const frameTitle = photo.title || categoryLabel;
 
+  if (heroCounterEl) {
+    const current = String(heroIndex + 1).padStart(2, '0');
+    const total = String(heroPool.length).padStart(2, '0');
+    heroCounterEl.textContent = `${current} / ${total}`;
+  }
   if (featuredTitleEl) {
     featuredTitleEl.textContent = categoryLabel;
   }
@@ -131,32 +124,40 @@ function renderHeroFrame(animate = false) {
     featuredButtonEl.textContent = `Explore ${categoryLabel} →`;
     featuredButtonEl.dataset.category = photo.category;
   }
-  if (heroSection) {
-    heroSection.style.setProperty('--hero-bg', toCssUrl(photo.thumb || photo.path));
-  }
   if (heroPhotoBtnEl) {
+    const ratio = Number(photo.aspectRatio) > 0 ? photo.aspectRatio : photo.width / photo.height;
     heroPhotoBtnEl.setAttribute('aria-label', `Open ${photo.alt || frameTitle} in lightbox`);
+    heroPhotoBtnEl.style.setProperty('--hero-aspect', `${photo.width} / ${photo.height}`);
+    heroPhotoBtnEl.style.setProperty('--hero-ratio', String(ratio));
+    if (photo.dominantColor) {
+      heroPhotoBtnEl.style.setProperty('--photo-bg', photo.dominantColor);
+    }
   }
 
   if (heroPhotoEl) {
-    const nextSrc = photo.thumb || photo.path;
+    const preferHighRes = window.innerWidth >= 768;
+    const nextSrc = preferHighRes ? photo.path : photo.thumb || photo.path;
+    const fallbackSrc = preferHighRes ? photo.thumb : photo.path;
     const token = ++heroSwitchToken;
 
     const finishSwap = () => {
       if (token !== heroSwitchToken) return;
       heroPhotoEl.classList.remove('is-switching');
+      heroPhotoEl.classList.add('is-loaded');
     };
 
     if (animate) {
       heroPhotoEl.classList.add('is-switching');
     }
 
+    heroPhotoEl.width = photo.width;
+    heroPhotoEl.height = photo.height;
     heroPhotoEl.alt = photo.alt || `${categoryLabel} featured photograph`;
     heroPhotoEl.onload = finishSwap;
     heroPhotoEl.onerror = () => {
-      if (photo.thumb && photo.path && photo.thumb !== photo.path && heroPhotoEl.dataset.fallback !== photo.slug) {
+      if (fallbackSrc && fallbackSrc !== nextSrc && heroPhotoEl.dataset.fallback !== photo.slug) {
         heroPhotoEl.dataset.fallback = photo.slug;
-        heroPhotoEl.src = photo.path;
+        heroPhotoEl.src = fallbackSrc;
       } else {
         finishSwap();
       }
@@ -190,7 +191,7 @@ function renderFilters() {
   if (!filtersEl) return;
   filtersEl.innerHTML = '';
 
-  const createPill = (key, label, count) => {
+  const createTab = (key, label, count) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.category = key;
@@ -202,16 +203,16 @@ function renderFilters() {
     labelSpan.textContent = label;
     const countSpan = document.createElement('span');
     countSpan.className = 'filter-count';
-    countSpan.textContent = `(${count})`;
+    countSpan.textContent = String(count);
 
     button.append(labelSpan, countSpan);
     button.addEventListener('click', () => applyFilter(key));
     return button;
   };
 
-  filtersEl.appendChild(createPill('all', 'All', allPhotos.length));
+  filtersEl.appendChild(createTab('all', 'All', allPhotos.length));
   for (const category of orderedCategories) {
-    filtersEl.appendChild(createPill(category.key, category.label, category.count));
+    filtersEl.appendChild(createTab(category.key, category.label, category.count));
   }
 }
 
@@ -234,19 +235,13 @@ function renderGalleryPreview() {
 
   visiblePhotos = isAll ? matching.slice(0, PREVIEW_LIMIT) : matching;
 
-  photoGridEl.innerHTML = '';
   photoGridEl.hidden = false;
   if (galleryStatusEl) {
     galleryStatusEl.hidden = true;
     galleryStatusEl.innerHTML = '';
   }
 
-  const fragment = document.createDocumentFragment();
-  visiblePhotos.forEach((photo, index) => {
-    const card = createPhotoCard(photo, index, (idx) => lightbox.open(idx, visiblePhotos));
-    fragment.appendChild(card);
-  });
-  photoGridEl.appendChild(fragment);
+  renderJustifiedGrid(photoGridEl, visiblePhotos, (idx) => lightbox.open(idx, visiblePhotos));
 
   if (galleryPreviewCountEl) {
     galleryPreviewCountEl.textContent = isAll
