@@ -2,12 +2,14 @@ import {
   createLightbox,
   formatCategory,
   getPhotoSlugFromHash,
+  getSeriesFromSearch,
   initBackToTop,
   initStickyHeader,
   initThemeToggle,
   loadPortfolioData,
   renderJustifiedGrid,
   renderPhotoSkeletons,
+  syncSeriesQueryParam,
 } from './shared.js';
 
 let allPhotos = [];
@@ -23,34 +25,23 @@ const galleryStatusEl = document.getElementById('galleryStatus');
 
 const lightbox = createLightbox(() => visiblePhotos);
 
-function syncCategoryQueryParam(category) {
-  try {
-    const url = new URL(window.location.href);
-    if (category && category !== 'all') {
-      url.searchParams.set('category', category);
-    } else {
-      url.searchParams.delete('category');
-    }
-    const nextRelative = `${url.pathname}${url.search}${url.hash}`;
-    window.history.replaceState(null, '', nextRelative);
-  } catch {
-    // Ignore history API errors
-  }
-}
-
 function resolveCategoryFromQuery() {
-  const params = new URLSearchParams(window.location.search);
-  const requested = (params.get('category') || '').trim().toLowerCase();
-  if (!requested) return 'all';
-  const match = orderedCategories.find((item) => item.key.toLowerCase() === requested);
-  return match ? match.key : 'all';
+  const { value, source } = getSeriesFromSearch(window.location.search);
+  if (!value) {
+    return { key: 'all', needsNormalize: false };
+  }
+  const match = orderedCategories.find((item) => item.key.toLowerCase() === value);
+  if (match) {
+    return { key: match.key, needsNormalize: source === 'category' };
+  }
+  return { key: 'all', needsNormalize: true };
 }
 
 function renderFilters() {
   if (!filtersEl) return;
   filtersEl.innerHTML = '';
 
-  const createPill = (key, label, count) => {
+  const createTab = (key, label, count) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.category = key;
@@ -66,14 +57,14 @@ function renderFilters() {
 
     button.append(labelSpan, countSpan);
     button.addEventListener('click', () => {
-      setCategory(key, true);
+      setCategory(key, { historyMode: 'push' });
     });
     return button;
   };
 
-  filtersEl.appendChild(createPill('all', 'All', allPhotos.length));
+  filtersEl.appendChild(createTab('all', 'All', allPhotos.length));
   for (const category of orderedCategories) {
-    filtersEl.appendChild(createPill(category.key, category.label, category.count));
+    filtersEl.appendChild(createTab(category.key, category.label, category.count));
   }
 }
 
@@ -117,7 +108,7 @@ function renderEmptyState() {
 
   const resetBtn = document.getElementById('resetFiltersBtn');
   if (resetBtn) {
-    resetBtn.addEventListener('click', () => setCategory('all', true));
+    resetBtn.addEventListener('click', () => setCategory('all', { historyMode: 'push' }));
   }
 }
 
@@ -152,12 +143,12 @@ function renderGallery() {
   renderJustifiedGrid(photoGridEl, visiblePhotos, (idx) => lightbox.open(idx, visiblePhotos));
 }
 
-function setCategory(category, updateUrl = true) {
+function setCategory(category, { historyMode = 'push' } = {}) {
   const valid =
     category === 'all' || orderedCategories.some((item) => item.key === category);
   currentCategory = valid ? category : 'all';
-  if (updateUrl) {
-    syncCategoryQueryParam(currentCategory);
+  if (historyMode === 'push' || historyMode === 'replace') {
+    syncSeriesQueryParam(currentCategory, { historyMode });
   }
   updateFilterButtons();
   renderGallery();
@@ -194,6 +185,20 @@ function handleHashDeepLink() {
   lightbox.openBySlug(slug, allPhotos);
 }
 
+function handlePopState() {
+  if (!allPhotos.length) return;
+  const { key, needsNormalize } = resolveCategoryFromQuery();
+  if (key !== currentCategory) {
+    setCategory(key, { historyMode: needsNormalize ? 'replace' : 'none' });
+  }
+  const slug = getPhotoSlugFromHash();
+  if (slug) {
+    lightbox.openBySlug(slug, allPhotos);
+  } else {
+    lightbox.close();
+  }
+}
+
 async function initGalleryData() {
   if (galleryStatusEl) {
     galleryStatusEl.hidden = true;
@@ -209,7 +214,12 @@ async function initGalleryData() {
     allPhotos = data.photos;
     orderedCategories = data.categories;
 
-    currentCategory = resolveCategoryFromQuery();
+    const { key, needsNormalize } = resolveCategoryFromQuery();
+    currentCategory = key;
+    if (needsNormalize) {
+      syncSeriesQueryParam(currentCategory, { historyMode: 'replace' });
+    }
+
     renderFilters();
     renderGallery();
     handleHashDeepLink();
@@ -223,6 +233,7 @@ function init() {
   initStickyHeader('.site-header');
   initBackToTop('#backToTop');
   window.addEventListener('hashchange', handleHashDeepLink);
+  window.addEventListener('popstate', handlePopState);
   initGalleryData();
 }
 

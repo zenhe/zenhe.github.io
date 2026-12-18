@@ -114,7 +114,55 @@ function formatIso(value) {
 }
 
 /**
- * Build a concise full EXIF string for lightbox captions or hero metadata.
+ * Clean camera lens string for compact editorial display while preserving real optics info.
+ * @param {unknown} lens
+ * @returns {string}
+ */
+export function formatLensDisplay(lens) {
+  return String(lens || '')
+    .replace(/\s*\|\s*Art\s*\d+/i, ' Art')
+    .replace(/\s+R\s+LM\s+OIS$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatExifDate(value) {
+  if (value === null || value === undefined || value === '') return '';
+  const text = String(value).trim();
+  return text || '';
+}
+
+/**
+ * Return ordered full EXIF tokens for lightbox display:
+ * [Camera, Lens, Focal Length, Aperture, Shutter, ISO, Date].
+ * @param {Record<string, unknown>|null|undefined} exif
+ * @returns {string[]}
+ */
+export function formatExifParts(exif) {
+  if (!exif || typeof exif !== 'object') return [];
+  return [
+    typeof exif.camera === 'string' ? exif.camera.trim() : '',
+    formatLensDisplay(exif.lens),
+    formatFocalLength(exif.focalLength),
+    formatAperture(exif.aperture),
+    formatShutter(exif.shutter),
+    formatIso(exif.iso),
+    formatExifDate(exif.date),
+  ].filter(Boolean);
+}
+
+/**
+ * Build a full single-line EXIF string including camera, lens, exposure, and date.
+ * Example: "FUJIFILM X-T3 · XF18-55mmF2.8-4 · 46.3mm · f/5 · 1/125s · ISO 25600 · 2019-07-27"
+ * @param {Record<string, unknown>|null|undefined} exif
+ * @returns {string}
+ */
+export function formatExifDetailed(exif) {
+  return formatExifParts(exif).join(' · ');
+}
+
+/**
+ * Build a concise EXIF string for hero metadata.
  * Example: "FUJIFILM X-T5 · 35mm · f/2.0 · 1/500s · ISO 160"
  * @param {Record<string, unknown>|null|undefined} exif
  * @returns {string}
@@ -420,7 +468,67 @@ export async function loadPortfolioData(url = 'photos.json') {
 }
 
 /**
+ * Decode an image cleanly before revealing it over its dominantColor placeholder,
+ * preserving native lazy-loading and preventing stale async callbacks.
+ * @param {HTMLImageElement} img
+ * @param {{ container?: Element|null, fallbackSrc?: string|null, isCurrent?: () => boolean, onReveal?: () => void }} [options]
+ */
+export function revealImageOnDecode(img, options = {}) {
+  if (!img) return;
+  const { container = null, fallbackSrc = null, isCurrent = () => true, onReveal = null } = options;
+  let settled = false;
+
+  const commit = () => {
+    if (settled || !isCurrent()) return;
+    settled = true;
+    img.classList.add('is-loaded');
+    if (container) container.classList.add('is-loaded');
+    if (typeof onReveal === 'function') onReveal();
+  };
+
+  const decodeAndCommit = () => {
+    if (settled || !isCurrent()) return;
+    if (typeof img.decode === 'function') {
+      img
+        .decode()
+        .catch(() => {})
+        .then(() => {
+          window.requestAnimationFrame(commit);
+        });
+    } else {
+      window.requestAnimationFrame(commit);
+    }
+  };
+
+  if (img.complete && img.naturalWidth > 0) {
+    decodeAndCommit();
+    return;
+  }
+
+  const onLoad = () => {
+    img.removeEventListener('error', onError);
+    decodeAndCommit();
+  };
+
+  const onError = () => {
+    if (!isCurrent()) return;
+    if (fallbackSrc && img.getAttribute('src') !== fallbackSrc && img.dataset.fallbackUsed !== fallbackSrc) {
+      img.dataset.fallbackUsed = fallbackSrc;
+      img.src = fallbackSrc;
+      return;
+    }
+    img.removeEventListener('load', onLoad);
+    img.removeEventListener('error', onError);
+    commit();
+  };
+
+  img.addEventListener('load', onLoad, { once: true });
+  img.addEventListener('error', onError);
+}
+
+/**
  * Create an accessible, zero-CLS `<button class="photo-card">` element for the grid.
+ * Reserves exact natural aspect ratio and displays `dominantColor` until decoded.
  * @param {object} photo
  * @param {number} index
  * @param {(index: number, photo: object) => void} onOpen
@@ -445,34 +553,21 @@ export function createPhotoCard(photo, index, onOpen) {
   card.style.setProperty('--photo-aspect', `${width} / ${height}`);
   if (photo.dominantColor) {
     card.style.setProperty('--photo-bg', photo.dominantColor);
+    card.dataset.dominantColor = photo.dominantColor;
   }
 
   const img = document.createElement('img');
-  img.src = photo.thumb || photo.path;
   img.width = width;
   img.height = height;
   img.alt = altText;
-  img.loading = index < 6 ? 'eager' : 'lazy';
+  img.loading = index < 8 ? 'eager' : 'lazy';
   img.decoding = 'async';
+  img.src = photo.thumb || photo.path;
 
-  const markLoaded = () => {
-    img.classList.add('is-loaded');
-    card.classList.add('is-loaded');
-  };
-
-  img.addEventListener('load', markLoaded, { once: true });
-  img.addEventListener('error', () => {
-    if (photo.thumb && photo.path && photo.thumb !== photo.path && img.dataset.fallback !== '1') {
-      img.dataset.fallback = '1';
-      img.src = photo.path;
-    } else {
-      markLoaded();
-    }
+  revealImageOnDecode(img, {
+    container: card,
+    fallbackSrc: photo.thumb && photo.path && photo.thumb !== photo.path ? photo.path : null,
   });
-
-  if (img.complete && img.naturalWidth > 0) {
-    markLoaded();
-  }
 
   const overlay = document.createElement('span');
   overlay.className = 'photo-overlay';
@@ -735,12 +830,66 @@ export function getPhotoSlugFromHash(hash = window.location.hash) {
   }
 }
 
+/**
+ * Read active series key from URL query string.
+ * Prefers canonical `?series=<key>`, falling back to legacy `?category=<key>`.
+ * @param {string} [search=window.location.search]
+ * @returns {{ value: string, source: 'series'|'category'|null }}
+ */
+export function getSeriesFromSearch(search = window.location.search) {
+  const params = new URLSearchParams(search || '');
+  const series = (params.get('series') || '').trim().toLowerCase();
+  if (series) return { value: series, source: 'series' };
+  const legacy = (params.get('category') || '').trim().toLowerCase();
+  if (legacy) return { value: legacy, source: 'category' };
+  return { value: '', source: null };
+}
+
+/**
+ * Sync the canonical `?series=<key>` query parameter while preserving pathname
+ * (for subdirectory PR previews) and existing `#photo=<slug>` hash.
+ * @param {string} series
+ * @param {{ historyMode?: 'push'|'replace' }} [options]
+ */
+export function syncSeriesQueryParam(series, { historyMode = 'replace' } = {}) {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('category');
+    if (series && series !== 'all') {
+      url.searchParams.set('series', series);
+    } else {
+      url.searchParams.delete('series');
+    }
+    const nextRelative = `${url.pathname}${url.search}${url.hash}`;
+    const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextRelative === currentRelative) return;
+    if (historyMode === 'push') {
+      window.history.pushState({ series: series || 'all' }, '', nextRelative);
+    } else {
+      window.history.replaceState({ series: series || 'all' }, '', nextRelative);
+    }
+  } catch {
+    // Ignore history API errors
+  }
+}
+
+/**
+ * Build a relative link to gallery.html scoped to a series (or root archive for 'all').
+ * @param {string} series
+ * @returns {string}
+ */
+export function buildSeriesGalleryHref(series) {
+  if (!series || series === 'all') return 'gallery.html';
+  return `gallery.html?series=${encodeURIComponent(series)}`;
+}
+
 function updatePhotoHash(slug) {
   if (!slug) return;
   const nextHash = `#photo=${encodeURIComponent(slug)}`;
   if (window.location.hash !== nextHash) {
     try {
-      window.history.replaceState(null, '', nextHash);
+      const nextUrl = `${window.location.pathname}${window.location.search}${nextHash}`;
+      window.history.replaceState(window.history.state, '', nextUrl);
     } catch {
       // Ignore history errors
     }
@@ -750,39 +899,77 @@ function updatePhotoHash(slug) {
 function clearPhotoHash() {
   if (/^#photo=/i.test(window.location.hash)) {
     try {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      const nextUrl = `${window.location.pathname}${window.location.search}`;
+      window.history.replaceState(window.history.state, '', nextUrl);
     } catch {
       // Ignore history errors
     }
   }
 }
 
-function buildCaptionHtml(photo) {
+const preloadedImageUrls = new Set();
+
+/**
+ * Quietly preload an image URL once per session for instant frame transitions.
+ * @param {string|null|undefined} url
+ */
+export function preloadImageUrl(url) {
+  if (!url || preloadedImageUrls.has(url)) return;
+  preloadedImageUrls.add(url);
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+}
+
+function preloadNeighbors(photos, index) {
+  const total = photos.length;
+  if (total <= 1) return;
+  const offsets = total > 3 ? [-1, 1, 2] : [-1, 1];
+  for (const offset of offsets) {
+    const neighbor = photos[(index + offset + total) % total];
+    if (neighbor?.path) {
+      preloadImageUrl(neighbor.path);
+    }
+  }
+}
+
+function formatSlideCounter(index, total) {
+  const safeTotal = Math.max(1, Number(total) || 1);
+  const safeIndex = Math.max(0, Math.min(Number(index) || 0, safeTotal - 1));
+  const padWidth = safeTotal >= 100 ? 3 : 2;
+  const current = String(safeIndex + 1).padStart(padWidth, '0');
+  const count = String(safeTotal).padStart(padWidth, '0');
+  return `${current} / ${count}`;
+}
+
+function buildCaptionHtml(photo, index = 0, total = 1) {
   if (!photo) return '';
+  const counterText = formatSlideCounter(index, total);
   const categoryLabel = formatCategory(photo.category);
-  const exifSummary = formatExifSummary(photo.exif);
-  const mainParts = [];
+  const exifParts = formatExifParts(photo.exif);
+  const mainParts = [
+    `<span class="pswp__counter pswp-caption-index" aria-live="polite">${escapeHtml(counterText)}</span>`,
+  ];
 
   if (photo.title) {
+    mainParts.push('<span class="pswp-caption-sep" aria-hidden="true">·</span>');
     mainParts.push(`<strong class="pswp-caption-title">${escapeHtml(photo.title)}</strong>`);
   }
   if (categoryLabel) {
-    if (mainParts.length) {
-      mainParts.push('<span class="pswp-caption-sep" aria-hidden="true">·</span>');
-    }
+    mainParts.push('<span class="pswp-caption-sep" aria-hidden="true">·</span>');
     mainParts.push(`<span class="pswp-caption-cat">${escapeHtml(categoryLabel)}</span>`);
   }
   if (photo.location) {
     mainParts.push('<span class="pswp-caption-sep" aria-hidden="true">·</span>');
-    mainParts.push(`<span class="pswp-caption-cat">${escapeHtml(photo.location)}</span>`);
+    mainParts.push(`<span class="pswp-caption-loc">${escapeHtml(photo.location)}</span>`);
   }
 
-  let html = '';
-  if (mainParts.length) {
-    html += `<div class="pswp-caption-main">${mainParts.join('')}</div>`;
-  }
-  if (exifSummary) {
-    html += `<div class="pswp-exif">${escapeHtml(exifSummary)}</div>`;
+  let html = `<div class="pswp-caption-main">${mainParts.join('')}</div>`;
+  if (exifParts.length) {
+    const exifHtml = exifParts
+      .map((part) => `<span class="pswp-exif-item">${escapeHtml(part)}</span>`)
+      .join('<span class="pswp-exif-sep" aria-hidden="true">·</span>');
+    html += `<div class="pswp-exif">${exifHtml}</div>`;
   }
   return html;
 }
@@ -793,6 +980,11 @@ function createFallbackLightbox() {
   let overlayEl = null;
   let previouslyFocused = null;
   let copyTimer = null;
+  let slideToken = 0;
+
+  const prefersReducedMotion = () =>
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const resetCopyBtn = (shareBtn) => {
     if (copyTimer) {
@@ -807,6 +999,7 @@ function createFallbackLightbox() {
 
   const close = () => {
     if (!overlayEl) return;
+    slideToken += 1;
     document.removeEventListener('keydown', onKeyDown);
     document.documentElement.classList.remove('zen-lightbox-open');
     if (copyTimer) {
@@ -825,8 +1018,8 @@ function createFallbackLightbox() {
   const renderSlide = () => {
     if (!overlayEl || !photos.length) return;
     const photo = photos[currentIndex];
+    const frameEl = overlayEl.querySelector('.zen-fallback-frame');
     const imgEl = overlayEl.querySelector('.zen-fallback-img');
-    const counterEl = overlayEl.querySelector('.pswp__counter');
     const captionEl = overlayEl.querySelector('.pswp__custom-caption');
     const shareBtn = overlayEl.querySelector('.pswp-share-btn');
     const prevBtn = overlayEl.querySelector('.zen-fallback-prev');
@@ -834,35 +1027,57 @@ function createFallbackLightbox() {
 
     resetCopyBtn(shareBtn);
 
-    if (counterEl) {
-      counterEl.textContent = `${currentIndex + 1} / ${photos.length}`;
-    }
     if (captionEl) {
-      captionEl.innerHTML = buildCaptionHtml(photo);
+      captionEl.innerHTML = buildCaptionHtml(photo, currentIndex, photos.length);
     }
     if (prevBtn) prevBtn.hidden = photos.length <= 1;
     if (nextBtn) nextBtn.hidden = photos.length <= 1;
 
-    if (imgEl && photo) {
+    if (frameEl && imgEl && photo) {
+      const token = ++slideToken;
+      const width = Number(photo.width) > 0 ? Number(photo.width) : 3;
+      const height = Number(photo.height) > 0 ? Number(photo.height) : 2;
+      const ratio = Number(photo.aspectRatio) > 0 ? Number(photo.aspectRatio) : width / height;
+
+      frameEl.classList.remove('is-loaded', 'is-dragging');
+      frameEl.style.transform = '';
+      frameEl.style.setProperty('--lb-aspect', `${width} / ${height}`);
+      frameEl.style.setProperty('--lb-ratio', String(ratio));
+      frameEl.style.setProperty('--photo-bg', photo.dominantColor || '#161619');
+
       imgEl.classList.remove('is-loaded');
+      imgEl.width = width;
+      imgEl.height = height;
       imgEl.alt = photo.alt || photo.title || formatCategory(photo.category);
-      imgEl.onload = () => imgEl.classList.add('is-loaded');
-      imgEl.onerror = () => imgEl.classList.add('is-loaded');
       imgEl.src = photo.path;
-      if (imgEl.complete && imgEl.naturalWidth > 0) {
-        imgEl.classList.add('is-loaded');
-      }
+
+      revealImageOnDecode(imgEl, {
+        container: frameEl,
+        fallbackSrc: photo.thumb && photo.thumb !== photo.path ? photo.thumb : null,
+        isCurrent: () => token === slideToken && Boolean(overlayEl),
+      });
     }
 
     if (photo?.slug) {
       updatePhotoHash(photo.slug);
     }
+
+    preloadNeighbors(photos, currentIndex);
   };
 
   const step = (delta) => {
     if (photos.length <= 1) return;
     currentIndex = (currentIndex + delta + photos.length) % photos.length;
     renderSlide();
+  };
+
+  const goTo = (targetIndex) => {
+    if (!photos.length) return;
+    const bounded = Math.max(0, Math.min(targetIndex, photos.length - 1));
+    if (bounded !== currentIndex) {
+      currentIndex = bounded;
+      renderSlide();
+    }
   };
 
   const onKeyDown = (event) => {
@@ -876,6 +1091,12 @@ function createFallbackLightbox() {
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
       step(1);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      goTo(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      goTo(photos.length - 1);
     } else if (event.key === 'Tab') {
       const focusables = [...overlayEl.querySelectorAll('button:not([hidden])')];
       if (!focusables.length) return;
@@ -889,6 +1110,84 @@ function createFallbackLightbox() {
         first.focus();
       }
     }
+  };
+
+  const bindSwipeNavigation = (stage, frameEl) => {
+    let startX = 0;
+    let startY = 0;
+    let deltaX = 0;
+    let deltaY = 0;
+    let tracking = false;
+    let horizontalLock = false;
+
+    const resetSwipe = () => {
+      tracking = false;
+      horizontalLock = false;
+      deltaX = 0;
+      deltaY = 0;
+      if (frameEl) {
+        frameEl.classList.remove('is-dragging');
+        frameEl.style.transform = '';
+      }
+    };
+
+    stage.addEventListener(
+      'touchstart',
+      (event) => {
+        if (photos.length <= 1 || event.touches.length !== 1) return;
+        const touch = event.touches[0];
+        startX = touch.clientX;
+        startY = touch.clientY;
+        deltaX = 0;
+        deltaY = 0;
+        tracking = true;
+        horizontalLock = false;
+      },
+      { passive: true }
+    );
+
+    stage.addEventListener(
+      'touchmove',
+      (event) => {
+        if (!tracking || event.touches.length !== 1) return;
+        const touch = event.touches[0];
+        deltaX = touch.clientX - startX;
+        deltaY = touch.clientY - startY;
+
+        if (!horizontalLock && Math.abs(deltaX) > 10) {
+          if (Math.abs(deltaX) > Math.abs(deltaY) * 1.15) {
+            horizontalLock = true;
+            if (frameEl) frameEl.classList.add('is-dragging');
+          } else {
+            tracking = false;
+            return;
+          }
+        }
+
+        if (horizontalLock) {
+          if (event.cancelable) event.preventDefault();
+          if (frameEl && !prefersReducedMotion()) {
+            const clamped = Math.max(-140, Math.min(140, deltaX * 0.65));
+            frameEl.style.transform = `translateX(${clamped}px)`;
+          }
+        }
+      },
+      { passive: false }
+    );
+
+    stage.addEventListener('touchend', () => {
+      if (!tracking) return;
+      const finalDx = deltaX;
+      const finalDy = deltaY;
+      const wasHorizontal = horizontalLock;
+      resetSwipe();
+
+      if (wasHorizontal && Math.abs(finalDx) >= 44 && Math.abs(finalDx) > Math.abs(finalDy) * 1.15) {
+        step(finalDx < 0 ? 1 : -1);
+      }
+    });
+
+    stage.addEventListener('touchcancel', resetSwipe);
   };
 
   const open = (index, list) => {
@@ -905,7 +1204,6 @@ function createFallbackLightbox() {
       overlayEl.setAttribute('aria-label', 'Photo lightbox');
       overlayEl.innerHTML = `
         <div class="zen-fallback-topbar">
-          <div class="pswp__counter" aria-live="polite"></div>
           <div class="zen-fallback-actions">
             <button type="button" class="pswp-share-btn" aria-label="Copy direct link to this photo" title="Copy link">
               ${ICON_LINK}<span>Copy link</span>
@@ -916,11 +1214,13 @@ function createFallbackLightbox() {
           </div>
         </div>
         <div class="zen-fallback-stage">
-          <button type="button" class="zen-fallback-nav zen-fallback-prev" aria-label="Previous photo" title="Previous">
+          <button type="button" class="zen-fallback-nav zen-fallback-prev" aria-label="Previous photo" title="Previous (←)">
             ${ICON_PREV}
           </button>
-          <img class="zen-fallback-img pswp__img" alt="">
-          <button type="button" class="zen-fallback-nav zen-fallback-next" aria-label="Next photo" title="Next">
+          <div class="zen-fallback-frame">
+            <img class="zen-fallback-img pswp__img" alt="" decoding="async">
+          </div>
+          <button type="button" class="zen-fallback-nav zen-fallback-next" aria-label="Next photo" title="Next (→)">
             ${ICON_NEXT}
           </button>
         </div>
@@ -928,6 +1228,7 @@ function createFallbackLightbox() {
       `;
 
       const stage = overlayEl.querySelector('.zen-fallback-stage');
+      const frameEl = overlayEl.querySelector('.zen-fallback-frame');
       const closeBtn = overlayEl.querySelector('.zen-fallback-close');
       const prevBtn = overlayEl.querySelector('.zen-fallback-prev');
       const nextBtn = overlayEl.querySelector('.zen-fallback-next');
@@ -940,6 +1241,8 @@ function createFallbackLightbox() {
       stage.addEventListener('click', (event) => {
         if (event.target === stage) close();
       });
+
+      bindSwipeNavigation(stage, frameEl);
 
       shareBtn.addEventListener('click', async () => {
         const photo = photos[currentIndex];
@@ -971,15 +1274,20 @@ function createFallbackLightbox() {
     renderSlide();
   };
 
-  return { open, close };
+  return {
+    open,
+    close,
+    isOpen: () => Boolean(overlayEl),
+  };
 }
 
 /**
  * Initialize the upgraded PhotoSwipe 5.4.4 lightbox lazily on demand, with a
  * built-in accessible fallback overlay if the CDN is unreachable.
- * Supports glass caption, EXIF strip, top-bar Copy Link button, and `#photo=<slug>` hash sync.
+ * Supports editorial darkroom caption (zero-padded counter, series, full tabular EXIF),
+ * Copy Link button, touch swipe, neighbour preloading, and `#photo=<slug>` hash sync.
  * @param {() => Array<object>} getVisiblePhotos
- * @returns {{ open: (index?: number, customPhotos?: Array<object>|null) => Promise<void>, openBySlug: (slug: string, fallbackPhotos?: Array<object>|null) => Promise<boolean>, lightbox: object|null }}
+ * @returns {{ open: (index?: number, customPhotos?: Array<object>|null) => Promise<void>, openBySlug: (slug: string, fallbackPhotos?: Array<object>|null) => Promise<boolean>, close: () => void, lightbox: object|null }}
  */
 export function createLightbox(getVisiblePhotos) {
   let activePhotos = [];
@@ -988,6 +1296,18 @@ export function createLightbox(getVisiblePhotos) {
   let pswpLoadPromise = null;
   let pswpUnavailable = false;
   const fallbackLightbox = createFallbackLightbox();
+
+  const onPswpExtraKeys = (event) => {
+    const pswp = pswpLightbox?.pswp;
+    if (!pswp || !activePhotos.length) return;
+    if (event.key === 'Home') {
+      event.preventDefault();
+      pswp.goTo(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      pswp.goTo(activePhotos.length - 1);
+    }
+  };
 
   const loadPhotoSwipe = async () => {
     if (pswpLightbox) return pswpLightbox;
@@ -1010,14 +1330,21 @@ export function createLightbox(getVisiblePhotos) {
 
           const instance = new PhotoSwipeLightbox({
             dataSource: [],
-            bgOpacity: 0.95,
+            bgOpacity: 0.98,
+            counter: false,
             showHideAnimationType: 'fade',
-            showAnimationDuration: 280,
-            hideAnimationDuration: 280,
+            showAnimationDuration: 260,
+            hideAnimationDuration: 240,
             easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
             initialZoomLevel: 'fit',
             secondaryZoomLevel: 1.5,
             preload: [1, 2],
+            paddingFn: (viewportSize) => ({
+              top: 58,
+              bottom: viewportSize.x < 640 ? 104 : 78,
+              left: viewportSize.x < 640 ? 12 : 68,
+              right: viewportSize.x < 640 ? 12 : 68,
+            }),
             escKey: true,
             arrowKeys: true,
             trapFocus: true,
@@ -1036,7 +1363,7 @@ export function createLightbox(getVisiblePhotos) {
               onInit: (el, pswp) => {
                 const renderCaption = () => {
                   const photo = activePhotos[pswp.currIndex];
-                  el.innerHTML = buildCaptionHtml(photo);
+                  el.innerHTML = buildCaptionHtml(photo, pswp.currIndex, activePhotos.length);
                   if (photo?.slug) {
                     updatePhotoHash(photo.slug);
                   }
@@ -1090,7 +1417,12 @@ export function createLightbox(getVisiblePhotos) {
             });
           });
 
+          instance.on('afterInit', () => {
+            document.addEventListener('keydown', onPswpExtraKeys);
+          });
+
           instance.on('close', () => {
+            document.removeEventListener('keydown', onPswpExtraKeys);
             clearPhotoHash();
           });
 
@@ -1155,9 +1487,19 @@ export function createLightbox(getVisiblePhotos) {
     return false;
   };
 
+  const close = () => {
+    if (pswpLightbox?.pswp) {
+      pswpLightbox.pswp.close();
+    }
+    if (fallbackLightbox.isOpen()) {
+      fallbackLightbox.close();
+    }
+  };
+
   return {
     open,
     openBySlug,
+    close,
     get lightbox() {
       return pswpLightbox;
     },
