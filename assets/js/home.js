@@ -31,7 +31,9 @@ let currentFilter = 'all';
 let heroPool = [];
 let heroIndex = 0;
 let heroSwitchToken = 0;
+let userInteractedWithScroll = false;
 
+const heroSection = document.getElementById('home');
 const featuredTitleEl = document.getElementById('featuredTitle');
 const featuredDescriptionEl = document.getElementById('featuredDescription');
 const featuredExifEl = document.getElementById('featuredExif');
@@ -71,11 +73,63 @@ function prefersReducedMotion() {
   );
 }
 
+function toCssUrl(path) {
+  if (!path) return 'none';
+  let resolved = String(path);
+  try {
+    resolved = new URL(resolved, window.location.href).href;
+  } catch {
+    resolved = encodeURI(resolved);
+  }
+  return `url("${resolved.replace(/"/g, '\\"')}")`;
+}
+
+function getSectionHashTarget() {
+  const rawHash = window.location.hash || '';
+  if (!rawHash || rawHash.startsWith('#photo=')) return null;
+  const id = decodeURIComponent(rawHash.slice(1)).trim();
+  if (!id) return null;
+  return document.getElementById(id);
+}
+
+function alignToSectionHash(behavior = 'instant') {
+  const target = getSectionHashTarget();
+  if (!target) return;
+  try {
+    target.scrollIntoView({ behavior, block: 'start' });
+  } catch {
+    target.scrollIntoView({ behavior: 'auto', block: 'start' });
+  }
+}
+
+function trackManualScrollInteraction() {
+  const markInteracted = () => {
+    userInteractedWithScroll = true;
+  };
+  const onNavKey = (event) => {
+    if (
+      event.key === 'ArrowDown' ||
+      event.key === 'ArrowUp' ||
+      event.key === 'PageDown' ||
+      event.key === 'PageUp' ||
+      event.key === 'Home' ||
+      event.key === 'End' ||
+      event.key === ' '
+    ) {
+      markInteracted();
+    }
+  };
+  window.addEventListener('wheel', markInteracted, { passive: true, once: true });
+  window.addEventListener('touchmove', markInteracted, { passive: true, once: true });
+  window.addEventListener('keydown', onNavKey, { passive: true });
+}
+
 function scrollToGallery() {
   const gallerySection = document.getElementById('gallery');
   if (!gallerySection) return;
   gallerySection.scrollIntoView({
     behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    block: 'start',
   });
 }
 
@@ -124,6 +178,9 @@ function renderHeroFrame(animate = false) {
   const exifSummary = formatExifSummary(photo.exif);
   const frameTitle = photo.title || categoryLabel;
 
+  if (heroSection) {
+    heroSection.style.setProperty('--hero-bg', toCssUrl(photo.thumb || photo.path));
+  }
   if (heroCounterEl) {
     const current = String(heroIndex + 1).padStart(2, '0');
     const total = String(heroPool.length).padStart(2, '0');
@@ -463,7 +520,7 @@ function renderGearCard() {
     const list = document.createElement('ul');
     list.className = 'gear-list';
 
-    items.forEach(([nameText, count]) => {
+    items.forEach(([nameText]) => {
       const li = document.createElement('li');
       li.className = 'gear-item';
 
@@ -471,11 +528,7 @@ function renderGearCard() {
       name.className = 'gear-name';
       name.textContent = nameText;
 
-      const meta = document.createElement('span');
-      meta.className = 'gear-count';
-      meta.textContent = `${count} ${count === 1 ? 'frame' : 'frames'}`;
-
-      li.append(name, meta);
+      li.append(name);
       list.appendChild(li);
     });
 
@@ -488,6 +541,38 @@ function renderGearCard() {
 
   gearGroupsEl.appendChild(fragment);
   gearCardEl.hidden = false;
+}
+
+function scheduleInitialAnchorAlignment() {
+  if (!getSectionHashTarget()) return;
+
+  const alignIfStillIdle = () => {
+    if (!userInteractedWithScroll) {
+      alignToSectionHash('instant');
+    }
+  };
+
+  // Re-align after justified grid, hero aspect ratio, and colophon blocks have laid out.
+  requestAnimationFrame(() => {
+    alignIfStillIdle();
+    requestAnimationFrame(alignIfStillIdle);
+  });
+
+  if (document.fonts && typeof document.fonts.ready?.then === 'function') {
+    document.fonts.ready.then(() => {
+      requestAnimationFrame(alignIfStillIdle);
+    });
+  }
+
+  if (document.readyState !== 'complete') {
+    window.addEventListener(
+      'load',
+      () => {
+        requestAnimationFrame(alignIfStillIdle);
+      },
+      { once: true }
+    );
+  }
 }
 
 async function initPortfolio() {
@@ -529,6 +614,7 @@ async function initPortfolio() {
     renderGearCard();
     renderExploringCard();
     handleHashDeepLink();
+    scheduleInitialAnchorAlignment();
   } catch (error) {
     renderLoadError(error);
   }
@@ -560,11 +646,37 @@ function bindEvents() {
     });
   }
 
-  window.addEventListener('hashchange', handleHashDeepLink);
+  document.querySelectorAll('a[href="#about"]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      const aboutEl = document.getElementById('about');
+      if (!aboutEl) return;
+      event.preventDefault();
+      if (window.location.hash !== '#about') {
+        try {
+          window.history.pushState(null, '', `${window.location.pathname}${window.location.search}#about`);
+        } catch {
+          window.location.hash = 'about';
+        }
+      }
+      aboutEl.scrollIntoView({
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    });
+  });
+
+  window.addEventListener('hashchange', () => {
+    if (getPhotoSlugFromHash()) {
+      handleHashDeepLink();
+    } else if (getSectionHashTarget()) {
+      alignToSectionHash(prefersReducedMotion() ? 'auto' : 'smooth');
+    }
+  });
   window.addEventListener('popstate', handlePopState);
 }
 
 function init() {
+  trackManualScrollInteraction();
   initThemeToggle('#themeToggle');
   initStickyHeader('.site-header');
   initBackToTop('#backToTop');

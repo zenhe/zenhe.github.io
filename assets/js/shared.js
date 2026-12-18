@@ -42,6 +42,19 @@ const ICON_PREV =
 const ICON_NEXT =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>';
 
+const PSWP_ZOOM_SVG =
+  '<svg aria-hidden="true" class="pswp__icn pswp__icn--stroke" viewBox="0 0 24 24" width="24" height="24" fill="none">' +
+  '<circle cx="10.5" cy="10.5" r="6.25" stroke="currentColor" stroke-width="1.5"/>' +
+  '<path d="M15.2 15.2L20 20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+  '<path class="pswp__zoom-icn-bar-h" d="M8 10.5h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' +
+  '<path class="pswp__zoom-icn-bar-v" d="M10.5 8v5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' +
+  '</svg>';
+
+const PSWP_CLOSE_SVG =
+  '<svg aria-hidden="true" class="pswp__icn pswp__icn--stroke" viewBox="0 0 24 24" width="24" height="24" fill="none">' +
+  '<path d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+  '</svg>';
+
 /**
  * Safely escape HTML special characters.
  * @param {unknown} value
@@ -126,15 +139,15 @@ export function formatLensDisplay(lens) {
     .trim();
 }
 
-function formatExifDate(value) {
+function formatExifYear(value) {
   if (value === null || value === undefined || value === '') return '';
-  const text = String(value).trim();
-  return text || '';
+  const match = String(value).trim().match(/\b(\d{4})\b/);
+  return match ? match[1] : '';
 }
 
 /**
  * Return ordered full EXIF tokens for lightbox display:
- * [Camera, Lens, Focal Length, Aperture, Shutter, ISO, Date].
+ * [Camera, Lens, Focal Length, Aperture, Shutter, ISO, Year].
  * @param {Record<string, unknown>|null|undefined} exif
  * @returns {string[]}
  */
@@ -147,13 +160,13 @@ export function formatExifParts(exif) {
     formatAperture(exif.aperture),
     formatShutter(exif.shutter),
     formatIso(exif.iso),
-    formatExifDate(exif.date),
+    formatExifYear(exif.date),
   ].filter(Boolean);
 }
 
 /**
- * Build a full single-line EXIF string including camera, lens, exposure, and date.
- * Example: "FUJIFILM X-T3 · XF18-55mmF2.8-4 · 46.3mm · f/5 · 1/125s · ISO 25600 · 2019-07-27"
+ * Build a full single-line EXIF string including camera, lens, exposure, and capture year.
+ * Example: "FUJIFILM X-T3 · XF18-55mmF2.8-4 · 46.3mm · f/5 · 1/125s · ISO 25600 · 2019"
  * @param {Record<string, unknown>|null|undefined} exif
  * @returns {string}
  */
@@ -1349,6 +1362,8 @@ export function createLightbox(getVisiblePhotos) {
             arrowKeys: true,
             trapFocus: true,
             returnFocus: true,
+            zoomSVG: PSWP_ZOOM_SVG,
+            closeSVG: PSWP_CLOSE_SVG,
             mainClass: 'zen-pswp',
             pswpModule: () => Promise.resolve(coreMod),
           });
