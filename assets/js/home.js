@@ -31,16 +31,24 @@ let currentFilter = 'all';
 let heroPool = [];
 let heroIndex = 0;
 let heroSwitchToken = 0;
+let heroBackdropSlot = 0;
 let userInteractedWithScroll = false;
 
 const heroSection = document.getElementById('home');
+const heroBackdropLayers = [
+  document.getElementById('heroBackdropA'),
+  document.getElementById('heroBackdropB'),
+].filter(Boolean);
 const featuredTitleEl = document.getElementById('featuredTitle');
 const featuredDescriptionEl = document.getElementById('featuredDescription');
 const featuredExifEl = document.getElementById('featuredExif');
 const featuredButtonEl = document.getElementById('featuredButton');
 const heroCounterEl = document.getElementById('heroCounter');
+const heroPlateFrameEl = document.getElementById('heroPlateFrame');
 const heroPhotoBtnEl = document.getElementById('heroPhotoBtn');
 const heroPhotoEl = document.getElementById('heroPhoto');
+const heroPlateNavEl = document.getElementById('heroPlateNav');
+const prevHeroBtnEl = document.getElementById('prevHeroBtn');
 const cycleHeroBtnEl = document.getElementById('cycleHeroBtn');
 
 const filtersEl = document.getElementById('filters');
@@ -168,6 +176,30 @@ function getHeroSrc(photo) {
   return window.innerWidth >= 768 ? photo.path : photo.thumb || photo.path;
 }
 
+function updateHeroBackdrop(bgUrl, animate = false) {
+  if (heroSection) {
+    heroSection.style.setProperty('--hero-bg', bgUrl);
+  }
+  if (!heroBackdropLayers.length) return;
+
+  if (!animate || heroBackdropLayers.length < 2 || prefersReducedMotion()) {
+    const activeLayer = heroBackdropLayers[heroBackdropSlot] || heroBackdropLayers[0];
+    activeLayer.style.backgroundImage = bgUrl;
+    heroBackdropLayers.forEach((layer, idx) => {
+      layer.classList.toggle('is-active', idx === heroBackdropSlot);
+    });
+    return;
+  }
+
+  const nextSlot = (heroBackdropSlot + 1) % heroBackdropLayers.length;
+  const currentLayer = heroBackdropLayers[heroBackdropSlot];
+  const nextLayer = heroBackdropLayers[nextSlot];
+  nextLayer.style.backgroundImage = bgUrl;
+  nextLayer.classList.add('is-active');
+  currentLayer.classList.remove('is-active');
+  heroBackdropSlot = nextSlot;
+}
+
 function renderHeroFrame(animate = false) {
   if (!heroPool.length) return;
 
@@ -177,10 +209,10 @@ function renderHeroFrame(animate = false) {
     CATEGORY_DESCRIPTIONS[photo.category] || 'A selection of moments from the gallery.';
   const exifSummary = formatExifSummary(photo.exif);
   const frameTitle = photo.title || categoryLabel;
+  const ratio = Number(photo.aspectRatio) > 0 ? photo.aspectRatio : photo.width / photo.height;
 
-  if (heroSection) {
-    heroSection.style.setProperty('--hero-bg', toCssUrl(photo.thumb || photo.path));
-  }
+  updateHeroBackdrop(toCssUrl(photo.thumb || photo.path), animate);
+
   if (heroCounterEl) {
     const current = String(heroIndex + 1).padStart(2, '0');
     const total = String(heroPool.length).padStart(2, '0');
@@ -199,8 +231,11 @@ function renderHeroFrame(animate = false) {
     featuredButtonEl.textContent = `Explore ${categoryLabel} →`;
     featuredButtonEl.dataset.category = photo.category;
   }
+  if (heroPlateFrameEl) {
+    heroPlateFrameEl.style.setProperty('--hero-aspect', `${photo.width} / ${photo.height}`);
+    heroPlateFrameEl.style.setProperty('--hero-ratio', String(ratio));
+  }
   if (heroPhotoBtnEl) {
-    const ratio = Number(photo.aspectRatio) > 0 ? photo.aspectRatio : photo.width / photo.height;
     heroPhotoBtnEl.setAttribute('aria-label', `Open ${photo.alt || frameTitle} in lightbox`);
     heroPhotoBtnEl.style.setProperty('--hero-aspect', `${photo.width} / ${photo.height}`);
     heroPhotoBtnEl.style.setProperty('--hero-ratio', String(ratio));
@@ -238,10 +273,19 @@ function renderHeroFrame(animate = false) {
 
   if (heroPool.length > 1) {
     const nextPhoto = heroPool[(heroIndex + 1) % heroPool.length];
-    if (nextPhoto) preloadImageUrl(getHeroSrc(nextPhoto));
+    const prevPhoto = heroPool[(heroIndex - 1 + heroPool.length) % heroPool.length];
+    if (nextPhoto) {
+      preloadImageUrl(getHeroSrc(nextPhoto));
+      if (nextPhoto.thumb) preloadImageUrl(nextPhoto.thumb);
+    }
+    if (prevPhoto && prevPhoto !== nextPhoto) {
+      preloadImageUrl(getHeroSrc(prevPhoto));
+    }
   }
 
-  if (cycleHeroBtnEl) {
+  if (heroPlateNavEl) {
+    heroPlateNavEl.hidden = heroPool.length <= 1;
+  } else if (cycleHeroBtnEl) {
     cycleHeroBtnEl.hidden = heroPool.length <= 1;
   }
 }
@@ -635,6 +679,14 @@ function bindEvents() {
   if (heroPhotoBtnEl) {
     heroPhotoBtnEl.addEventListener('click', () => {
       openCurrentHeroPhoto();
+    });
+  }
+
+  if (prevHeroBtnEl) {
+    prevHeroBtnEl.addEventListener('click', () => {
+      if (heroPool.length <= 1) return;
+      heroIndex = (heroIndex - 1 + heroPool.length) % heroPool.length;
+      renderHeroFrame(true);
     });
   }
 

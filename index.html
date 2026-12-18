@@ -69,69 +69,92 @@
     </nav>
   </header>
 
-  <main id="main" class="container page-content">
+  <main id="main" class="page-content page-content--home">
     <section class="hero" id="home" aria-label="Featured photograph">
-      <div class="hero-identity">
-        <p class="eyebrow">Photography Portfolio</p>
-        <h1>He<span class="dot">.</span></h1>
-        <p class="hero-tagline">Capturing moments,<br>one frame at a time.</p>
+      <div class="hero-backdrop" aria-hidden="true">
+        <div class="hero-backdrop-layer is-active" id="heroBackdropA"></div>
+        <div class="hero-backdrop-layer" id="heroBackdropB"></div>
       </div>
+      <div class="hero-grain" aria-hidden="true"></div>
 
-      <figure class="hero-plate" id="heroPhotoWrap">
-        <button type="button" class="hero-photo-btn" id="heroPhotoBtn" aria-label="Open featured photograph in lightbox">
-          <img
-            class="hero-photo"
-            id="heroPhoto"
-            src="images/thumbs/landscapes/IMG_9440.webp"
-            width="2000"
-            height="1125"
-            alt="Featured landscape photograph"
-            loading="eager"
-            decoding="async"
-          >
-        </button>
-      </figure>
-
-      <div class="hero-colophon">
-        <div class="hero-colophon-meta">
-          <span class="hero-counter" id="heroCounter" aria-live="polite">01 / 01</span>
-          <button type="button" id="cycleHeroBtn" class="hero-cycle-btn" aria-label="Show next featured frame">
-            <span>Next frame</span>
-            <span class="hero-cycle-arrow" aria-hidden="true">→</span>
-          </button>
+      <div class="container hero-inner">
+        <div class="hero-identity">
+          <p class="eyebrow">Photography Portfolio</p>
+          <h1>He<span class="dot">.</span></h1>
+          <p class="hero-tagline">Capturing moments,<br>one frame at a time.</p>
         </div>
 
-        <h2 class="hero-series-title" id="featuredTitle">Featured</h2>
-        <p class="hero-feature-desc" id="featuredDescription">A selection of moments from the gallery.</p>
-        <p class="hero-exif" id="featuredExif"></p>
+        <div class="hero-colophon">
+          <p class="eyebrow hero-series-label">Featured Series</p>
+          <h2 class="hero-series-title" id="featuredTitle">Featured</h2>
+          <p class="hero-feature-desc" id="featuredDescription">A selection of moments from the gallery.</p>
 
-        <div class="hero-actions">
-          <a href="#gallery" class="button button-primary" id="featuredButton">Explore Featured →</a>
-          <a href="gallery.html" class="text-link" id="exploreGalleryButton">Full Archive →</a>
+          <div class="hero-actions">
+            <a href="#gallery" class="button button-primary hero-primary-cta" id="featuredButton">Explore Featured →</a>
+            <a href="gallery.html" class="text-link" id="exploreGalleryButton">Full Archive →</a>
+          </div>
         </div>
+
+        <figure class="hero-plate" id="heroPhotoWrap">
+          <div class="hero-plate-frame" id="heroPlateFrame">
+            <button type="button" class="hero-photo-btn" id="heroPhotoBtn" aria-label="Open featured photograph in lightbox">
+              <img
+                class="hero-photo"
+                id="heroPhoto"
+                src="images/thumbs/landscapes/IMG_9440.webp"
+                width="2000"
+                height="1125"
+                alt="Featured landscape photograph"
+                loading="eager"
+                decoding="async"
+              >
+            </button>
+
+            <figcaption class="hero-plate-bar">
+              <div class="hero-plate-info">
+                <span class="hero-counter" id="heroCounter" aria-live="polite">01 / 01</span>
+                <p class="hero-exif" id="featuredExif"></p>
+              </div>
+              <div class="hero-plate-nav" id="heroPlateNav">
+                <button type="button" id="prevHeroBtn" class="hero-nav-btn hero-prev-btn" aria-label="Show previous featured frame">
+                  <svg class="hero-nav-arrow" viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+                    <path d="M13 8H3.5M7.25 4.25L3.5 8l3.75 3.75" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+                <button type="button" id="cycleHeroBtn" class="hero-nav-btn hero-cycle-btn" aria-label="Show next featured frame">
+                  <span>Next frame</span>
+                  <svg class="hero-nav-arrow hero-cycle-arrow" viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+                    <path d="M3 8h9.5M8.75 4.25L12.5 8l-3.75 3.75" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </div>
+            </figcaption>
+          </div>
+        </figure>
       </div>
     </section>
 
-    <section class="editorial-section gallery-section" id="gallery" aria-labelledby="galleryHeading">
-      <div class="section-header">
-        <div class="section-title-group">
-          <p class="eyebrow">01 / Selected Works</p>
-          <h2 id="galleryHeading"><a href="gallery.html">Gallery</a></h2>
+    <div class="container home-sections">
+      <section class="editorial-section gallery-section" id="gallery" aria-labelledby="galleryHeading">
+        <div class="section-header">
+          <div class="section-title-group">
+            <p class="eyebrow">01 / Selected Works</p>
+            <h2 id="galleryHeading"><a href="gallery.html">Gallery</a></h2>
+          </div>
+          <span class="gallery-count" id="galleryPreviewCount" aria-live="polite"></span>
         </div>
-        <span class="gallery-count" id="galleryPreviewCount" aria-live="polite"></span>
-      </div>
 
-      <div class="filters" id="filters" role="group" aria-label="Filter photographs by category"></div>
-      <div class="photo-grid" id="photoGrid"></div>
-      <div id="galleryStatus" hidden></div>
+        <div class="filters" id="filters" role="group" aria-label="Filter photographs by category"></div>
+        <div class="photo-grid" id="photoGrid"></div>
+        <div id="galleryStatus" hidden></div>
 
-      <div class="gallery-preview-footer" id="galleryPreviewFooter" hidden>
-        <p class="gallery-preview-note" id="galleryPreviewNote"></p>
-        <a href="gallery.html" class="button" id="fullGalleryCta">View All Photos in Full Gallery →</a>
-      </div>
-    </section>
+        <div class="gallery-preview-footer" id="galleryPreviewFooter" hidden>
+          <p class="gallery-preview-note" id="galleryPreviewNote"></p>
+          <a href="gallery.html" class="button" id="fullGalleryCta">View All Photos in Full Gallery →</a>
+        </div>
+      </section>
 
-    <section class="editorial-section colophon-spread" aria-label="About and archive index">
+      <section class="editorial-section colophon-spread" aria-label="About and archive index">
       <article class="about" id="about" aria-labelledby="aboutHeading">
         <div class="section-title-group">
           <p class="eyebrow">02 / About</p>
@@ -202,7 +225,8 @@
           <div class="exploring-action" id="exploringAction" hidden></div>
         </section>
       </aside>
-    </section>
+      </section>
+    </div>
   </main>
 
   <footer class="site-footer">
