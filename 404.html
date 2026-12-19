@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>404 · Frame Not Found | He.</title>
   <meta name="description" content="The requested page could not be found in the He. photography portfolio.">
-  <meta name="theme-color" content="#f3f1ec">
+  <meta name="theme-color" content="#f5f3ee">
 
   <!-- Prevent theme flash before CSS paints -->
   <script>
@@ -21,7 +21,7 @@
         document.documentElement.dataset.theme = theme;
         var themeMeta = document.querySelector('meta[name="theme-color"]');
         if (themeMeta) {
-          themeMeta.setAttribute('content', theme === 'dark' ? '#111113' : '#f3f1ec');
+          themeMeta.setAttribute('content', theme === 'dark' ? '#0e0e10' : '#f5f3ee');
         }
       } catch (e) {
         document.documentElement.dataset.theme = 'light';
@@ -46,7 +46,7 @@
   <!-- Fonts & Styles -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/styles.css">
 </head>
 <body>
@@ -69,13 +69,13 @@
   </header>
 
   <main id="main" class="container not-found-wrap">
-    <section class="card not-found" aria-labelledby="notFoundTitle">
+    <section class="not-found" aria-labelledby="notFoundTitle">
       <p class="not-found-code">404 · Frame Not Found</p>
       <h1 id="notFoundTitle">Out of frame<span class="dot">.</span></h1>
       <p>The page or photograph you are looking for may have moved, or the link may be out of date.</p>
       <div class="not-found-actions">
-        <a href="index.html" class="button button-dark">Return Home →</a>
-        <a href="gallery.html" class="button">Browse Gallery</a>
+        <a href="index.html" class="button button-primary">Return Home →</a>
+        <a href="gallery.html" class="text-link">Browse Gallery →</a>
       </div>
     </section>
   </main>
@@ -97,7 +97,7 @@
   </footer>
 
   <button type="button" id="backToTop" class="back-to-top" aria-label="Back to top">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <line x1="12" y1="19" x2="12" y2="5"></line>
       <polyline points="5 12 12 5 19 12"></polyline>
     </svg>
