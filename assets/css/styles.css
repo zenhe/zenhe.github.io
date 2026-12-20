@@ -212,6 +212,10 @@ figure {
   padding-top: 0;
 }
 
+.page-content--gallery {
+  padding-bottom: 44px;
+}
+
 .dot {
   color: var(--accent);
 }
@@ -231,6 +235,10 @@ figure {
   margin-top: var(--space-8);
   padding-top: var(--space-7);
   border-top: 1px solid var(--rule);
+}
+
+.gallery-section + .editorial-section {
+  margin-top: 44px;
 }
 
 .home-sections > .editorial-section:first-child,
@@ -1025,9 +1033,7 @@ figure {
 }
 
 .gallery-preview-footer {
-  margin-top: var(--gallery-frame-gap);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--rule);
+  margin-top: var(--space-5);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2168,6 +2174,18 @@ html.zen-lightbox-open {
 
   .page-content--home {
     padding-top: 0;
+  }
+
+  .page-content--gallery {
+    padding-bottom: var(--space-6);
+  }
+
+  .gallery-section + .editorial-section {
+    margin-top: var(--space-6);
+  }
+
+  .gallery-preview-footer {
+    margin-top: 20px;
   }
 
   #about {
