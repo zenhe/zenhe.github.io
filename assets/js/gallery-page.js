@@ -10,7 +10,7 @@ import {
   renderJustifiedGrid,
   renderPhotoSkeletons,
   syncSeriesQueryParam,
-} from './shared.js';
+} from './shared.js?v=3.1';
 
 let allPhotos = [];
 let visiblePhotos = [];
@@ -22,6 +22,10 @@ const galleryCountEl = document.getElementById('galleryCount');
 const filtersEl = document.getElementById('filters');
 const photoGridEl = document.getElementById('photoGrid');
 const galleryStatusEl = document.getElementById('galleryStatus');
+const galleryArchiveFooterEl = document.getElementById('galleryArchiveFooter');
+const galleryArchiveNoteEl = document.getElementById('galleryArchiveNote');
+const galleryShowAllBtnEl = document.getElementById('galleryShowAllBtn');
+const galleryBackHomeLinkEl = document.getElementById('galleryBackHomeLink');
 
 const lightbox = createLightbox(() => visiblePhotos);
 
@@ -80,7 +84,7 @@ function updateFilterButtons() {
 function computeVisiblePhotos() {
   const curated = [...allPhotos].sort((a, b) => {
     if (a.featured !== b.featured) return a.featured ? -1 : 1;
-    return (Number(a.id) || 0) - (Number(b.id) || 0);
+    return (Number(a.id) || 0) - (Number(a.id) || 0);
   });
 
   if (currentCategory === 'all') {
@@ -94,6 +98,9 @@ function renderEmptyState() {
   if (photoGridEl) {
     photoGridEl.innerHTML = '';
     photoGridEl.hidden = true;
+  }
+  if (galleryArchiveFooterEl) {
+    galleryArchiveFooterEl.hidden = true;
   }
   if (!galleryStatusEl) return;
 
@@ -109,6 +116,31 @@ function renderEmptyState() {
   const resetBtn = document.getElementById('resetFiltersBtn');
   if (resetBtn) {
     resetBtn.addEventListener('click', () => setCategory('all', { historyMode: 'push' }));
+  }
+}
+
+function updateArchiveFooter() {
+  if (!galleryArchiveFooterEl || !galleryArchiveNoteEl) return;
+  const count = visiblePhotos.length;
+  const isAll = currentCategory === 'all';
+  galleryArchiveFooterEl.hidden = false;
+
+  if (isAll) {
+    galleryArchiveNoteEl.textContent = `Showing all ${count} ${
+      count === 1 ? 'photograph' : 'photographs'
+    } in the archive.`;
+    if (galleryShowAllBtnEl) galleryShowAllBtnEl.hidden = true;
+    if (galleryBackHomeLinkEl) galleryBackHomeLinkEl.hidden = false;
+  } else {
+    const label = formatCategory(currentCategory);
+    galleryArchiveNoteEl.textContent = `Showing all ${count} ${label} ${
+      count === 1 ? 'photograph' : 'photographs'
+    }.`;
+    if (galleryShowAllBtnEl) {
+      galleryShowAllBtnEl.textContent = `View All ${allPhotos.length} Photos →`;
+      galleryShowAllBtnEl.hidden = false;
+    }
+    if (galleryBackHomeLinkEl) galleryBackHomeLinkEl.hidden = true;
   }
 }
 
@@ -141,6 +173,7 @@ function renderGallery() {
 
   photoGridEl.hidden = false;
   renderJustifiedGrid(photoGridEl, visiblePhotos, (idx) => lightbox.open(idx, visiblePhotos));
+  updateArchiveFooter();
 }
 
 function setCategory(category, { historyMode = 'push' } = {}) {
@@ -159,6 +192,9 @@ function renderLoadError(error) {
   if (photoGridEl) {
     photoGridEl.innerHTML = '';
     photoGridEl.hidden = true;
+  }
+  if (galleryArchiveFooterEl) {
+    galleryArchiveFooterEl.hidden = true;
   }
   if (galleryCountEl) {
     galleryCountEl.textContent = 'Unavailable';
@@ -204,9 +240,13 @@ async function initGalleryData() {
     galleryStatusEl.hidden = true;
     galleryStatusEl.innerHTML = '';
   }
+  if (galleryArchiveFooterEl) {
+    galleryArchiveFooterEl.hidden = true;
+  }
   if (photoGridEl) {
     photoGridEl.hidden = false;
-    renderPhotoSkeletons(photoGridEl, 12);
+    const hasSeriesParam = Boolean(getSeriesFromSearch(window.location.search).value);
+    renderPhotoSkeletons(photoGridEl, hasSeriesParam ? 3 : 12);
   }
 
   try {
@@ -232,6 +272,11 @@ function init() {
   initThemeToggle('#themeToggle');
   initStickyHeader('.site-header');
   initBackToTop('#backToTop');
+  if (galleryShowAllBtnEl) {
+    galleryShowAllBtnEl.addEventListener('click', () => {
+      setCategory('all', { historyMode: 'push' });
+    });
+  }
   window.addEventListener('hashchange', handleHashDeepLink);
   window.addEventListener('popstate', handlePopState);
   initGalleryData();

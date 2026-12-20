@@ -60,6 +60,7 @@
   --container-gutter: 40px;
   --header-height: 60px;
   --grid-gap: 18px;
+  --gallery-frame-gap: 28px;
 
   /* Motion */
   --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
@@ -211,6 +212,10 @@ figure {
   padding-top: 0;
 }
 
+.page-content--gallery {
+  padding-bottom: 44px;
+}
+
 .dot {
   color: var(--accent);
 }
@@ -230,6 +235,10 @@ figure {
   margin-top: var(--space-8);
   padding-top: var(--space-7);
   border-top: 1px solid var(--rule);
+}
+
+.gallery-section + .editorial-section {
+  margin-top: 44px;
 }
 
 .home-sections > .editorial-section:first-child,
@@ -964,7 +973,7 @@ figure {
   align-items: center;
   gap: 6px var(--space-5);
   min-height: 44px;
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--gallery-frame-gap);
   border-bottom: 1px solid var(--rule);
 }
 
@@ -1024,14 +1033,17 @@ figure {
 }
 
 .gallery-preview-footer {
-  margin-top: var(--space-6);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--rule);
+  margin-top: var(--space-5);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
   flex-wrap: wrap;
+}
+
+.gallery-preview-footer[hidden],
+.gallery-preview-footer [hidden] {
+  display: none;
 }
 
 .gallery-preview-note {
@@ -1048,7 +1060,14 @@ figure {
   display: flex;
   flex-direction: column;
   gap: var(--grid-gap);
+}
+
+.photo-grid:empty {
   min-height: max(58vh, 520px);
+}
+
+html[data-initial-series] .photo-grid:empty {
+  min-height: 260px;
 }
 
 .photo-row {
@@ -2143,6 +2162,7 @@ html.zen-lightbox-open {
     --container-gutter: 18px;
     --header-height: 54px;
     --grid-gap: 18px;
+    --gallery-frame-gap: 24px;
     --space-7: 44px;
     --space-8: 60px;
   }
@@ -2154,6 +2174,18 @@ html.zen-lightbox-open {
 
   .page-content--home {
     padding-top: 0;
+  }
+
+  .page-content--gallery {
+    padding-bottom: var(--space-6);
+  }
+
+  .gallery-section + .editorial-section {
+    margin-top: var(--space-6);
+  }
+
+  .gallery-preview-footer {
+    margin-top: 20px;
   }
 
   #about {
@@ -2271,7 +2303,7 @@ html.zen-lightbox-open {
     gap: 2px 18px;
     min-height: 76px;
     padding-bottom: 10px;
-    margin-bottom: var(--space-5);
+    margin-bottom: var(--gallery-frame-gap);
   }
 
   .filters button {
