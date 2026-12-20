@@ -18,7 +18,7 @@ import {
   revealImageOnDecode,
   shuffle,
   syncSeriesQueryParam,
-} from './shared.js';
+} from './shared.js?v=3.1';
 
 const PREVIEW_LIMIT = 12;
 
