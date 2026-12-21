@@ -23,7 +23,8 @@ import {
 
 const PREVIEW_LIMIT = 12;
 const HERO_SIZES = '(max-width: 900px) calc(100vw - 36px), min(860px, 62vw)';
-const HERO_PARALLAX_FACTOR = 0.26;
+const HERO_FOCUS_BLUR_PX = 14;
+const HERO_SWIPE_SPAN_RATIO = 0.68;
 const HERO_GLIDE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 let allPhotos = [];
@@ -104,15 +105,11 @@ function clearHeroTimers() {
 
 function resetActiveHeroInlineStyles(img) {
   if (!img) return;
-  img.classList.remove(
-    'hero-photo--incoming',
-    'hero-photo--peek',
-    'hero-photo--peek-next',
-    'hero-photo--peek-prev'
-  );
+  img.classList.remove('hero-photo--incoming', 'hero-photo--peek');
   img.style.transition = 'none';
   img.style.transform = '';
   img.style.opacity = '';
+  img.style.filter = '';
   img.style.backgroundColor = '';
   void img.offsetWidth;
   img.style.transition = '';
@@ -126,7 +123,6 @@ function cleanupHeroLayers() {
       img.remove();
     }
   });
-  heroPhotoBtnEl.querySelectorAll('.hero-swipe-scrim').forEach((el) => el.remove());
   heroPhotoBtnEl.classList.remove('is-swiping', 'is-transitioning');
   resetActiveHeroInlineStyles(activeHeroImg);
 }
@@ -467,28 +463,23 @@ function renderHeroFrame(animate = false, { direction = 1 } = {}) {
     heroPhotoBtnEl.querySelectorAll('.hero-photo').forEach((img) => {
       if (img !== activeHeroImg) img.remove();
     });
-    heroPhotoBtnEl.querySelectorAll('.hero-swipe-scrim').forEach((el) => el.remove());
 
     const outgoing = activeHeroImg;
     const dir = direction >= 0 ? 1 : -1;
-    const duration = 560;
-    const glideTransition = `transform ${duration}ms ${HERO_GLIDE_EASING}, opacity ${duration}ms ${HERO_GLIDE_EASING}`;
+    const outDuration = 460;
+    const inDelay = 110;
+    const inDuration = 540;
 
     nextImg.style.transition = 'none';
     nextImg.style.opacity = '0';
-    // 1.048 scale provides >16px edge bleed so the 16px directional glide stays 100% full-bleed.
-    nextImg.style.transform = `translate3d(${dir * 16}px, 0, 0) scale(1.048)`;
+    nextImg.style.filter = `blur(${HERO_FOCUS_BLUR_PX}px)`;
+    nextImg.style.transform = `translate3d(${dir * 8}px, 0, 0) scale(1.055)`;
     heroPhotoBtnEl.appendChild(nextImg);
     heroPhotoBtnEl.classList.add('is-loaded', 'is-transitioning');
 
     if (outgoing) {
       outgoing.removeAttribute('id');
-      outgoing.classList.remove(
-        'hero-photo--incoming',
-        'hero-photo--peek',
-        'hero-photo--peek-next',
-        'hero-photo--peek-prev'
-      );
+      outgoing.classList.remove('hero-photo--incoming', 'hero-photo--peek');
       outgoing.classList.add('hero-photo--outgoing');
       outgoing.setAttribute('aria-hidden', 'true');
     }
@@ -497,17 +488,23 @@ function renderHeroFrame(animate = false, { direction = 1 } = {}) {
     nextImg.classList.add('is-loaded');
     activeHeroImg = nextImg;
 
-    // Commit starting frame before triggering GPU-composited dual-layer cross-glide.
+    // Commit starting bokeh state before starting two-beat rack-focus dissolve.
     void nextImg.offsetWidth;
 
-    nextImg.style.transition = glideTransition;
-    nextImg.style.transform = 'translate3d(0, 0, 0) scale(1)';
-    nextImg.style.opacity = '1';
-
     if (outgoing) {
-      outgoing.style.transition = `transform ${duration}ms ${HERO_GLIDE_EASING}`;
-      outgoing.style.transform = 'scale(1.028)';
+      outgoing.style.transition = `filter ${outDuration}ms ${HERO_GLIDE_EASING}, transform ${outDuration}ms ${HERO_GLIDE_EASING}`;
+      outgoing.style.filter = `blur(${HERO_FOCUS_BLUR_PX}px)`;
+      outgoing.style.transform = `translate3d(${-dir * 8}px, 0, 0) scale(1.055)`;
     }
+
+    nextImg.style.transition = [
+      `opacity ${inDuration}ms ${HERO_GLIDE_EASING} ${inDelay}ms`,
+      `filter ${inDuration}ms ${HERO_GLIDE_EASING} ${inDelay}ms`,
+      `transform ${inDuration}ms ${HERO_GLIDE_EASING} ${inDelay}ms`,
+    ].join(', ');
+    nextImg.style.opacity = '1';
+    nextImg.style.filter = 'blur(0px)';
+    nextImg.style.transform = 'translate3d(0, 0, 0) scale(1)';
 
     let cleaned = false;
     const finish = () => {
@@ -529,7 +526,7 @@ function renderHeroFrame(animate = false, { direction = 1 } = {}) {
       },
       { once: true }
     );
-    scheduleHeroTimer(finish, duration + 180);
+    scheduleHeroTimer(finish, inDelay + inDuration + 180);
   });
 }
 
@@ -945,7 +942,6 @@ function bindEvents() {
     let horizontalLock = false;
     let peekDir = 0;
     let peekImg = null;
-    let swipeScrim = null;
 
     const clearSwipeTracking = () => {
       tracking = false;
@@ -955,33 +951,22 @@ function bindEvents() {
       velocityX = 0;
       peekDir = 0;
       peekImg = null;
-      swipeScrim = null;
-    };
-
-    const ensureSwipeScrim = () => {
-      if (!heroPhotoBtnEl) return null;
-      if (swipeScrim && swipeScrim.parentNode === heroPhotoBtnEl) return swipeScrim;
-      const scrim = document.createElement('span');
-      scrim.className = 'hero-swipe-scrim';
-      scrim.setAttribute('aria-hidden', 'true');
-      heroPhotoBtnEl.appendChild(scrim);
-      swipeScrim = scrim;
-      return scrim;
     };
 
     const ensurePeekLayer = (dir) => {
       if (!heroPhotoBtnEl || !dir || peekDir === dir) return;
-      ensureSwipeScrim();
       if (peekImg && peekImg.parentNode) {
         peekImg.remove();
       }
       const targetIndex = (heroIndex + dir + heroPool.length) % heroPool.length;
       const targetPhoto = heroPool[targetIndex];
-      const edgeClass = dir > 0 ? 'hero-photo--peek-next' : 'hero-photo--peek-prev';
-      const { img } = createHeroImageEl(targetPhoto, `hero-photo--peek ${edgeClass} is-loaded`, {
+      const { img } = createHeroImageEl(targetPhoto, 'hero-photo--peek is-loaded', {
         syncDecode: true,
       });
       img.setAttribute('aria-hidden', 'true');
+      img.style.opacity = '0';
+      img.style.filter = `blur(${HERO_FOCUS_BLUR_PX}px)`;
+      img.style.transform = `translate3d(${dir * 10}px, 0, 0) scale(1.055)`;
       heroPhotoBtnEl.appendChild(img);
       peekImg = img;
       peekDir = dir;
@@ -991,7 +976,7 @@ function bindEvents() {
       'touchstart',
       (event) => {
         if (heroPool.length <= 1 || event.touches.length !== 1 || !activeHeroImg) return;
-        // Interrupt any in-flight glide cleanly so rapid consecutive swipes stay instant.
+        // Interrupt any in-flight dissolve cleanly so rapid consecutive swipes stay instant.
         heroSwitchToken += 1;
         cleanupHeroLayers();
 
@@ -1008,7 +993,6 @@ function bindEvents() {
         horizontalLock = false;
         peekDir = 0;
         peekImg = null;
-        swipeScrim = null;
       },
       { passive: true }
     );
@@ -1048,19 +1032,27 @@ function bindEvents() {
             ensurePeekLayer(deltaX < 0 ? 1 : -1);
           }
 
-          // Gapless layered print glide: incoming tracks 1:1 on top while outgoing drifts with parallax beneath.
-          const stride = frameWidth;
-          const clampedDx = Math.max(-stride, Math.min(stride, deltaX));
-          const progress = Math.min(1, Math.abs(clampedDx) / stride);
+          // Continuous optical rack-focus: outgoing pulls out of focus first, incoming blooms from bokeh into sharpness.
+          const span = Math.max(180, frameWidth * HERO_SWIPE_SPAN_RATIO);
+          const clampedDx = Math.max(-span, Math.min(span, deltaX));
+          const progress = Math.min(1, Math.abs(clampedDx) / span);
 
-          activeHeroImg.style.transform = `translate3d(${(clampedDx * HERO_PARALLAX_FACTOR).toFixed(2)}px, 0, 0)`;
-
-          if (swipeScrim) {
-            swipeScrim.style.opacity = (progress * 0.3).toFixed(3);
-          }
+          const outBlur = (Math.min(1, progress * 1.35) * HERO_FOCUS_BLUR_PX).toFixed(1);
+          const outScale = (1 + Math.min(1, progress * 1.2) * 0.055).toFixed(4);
+          const outShift = (clampedDx * 0.035).toFixed(1);
+          activeHeroImg.style.filter = `blur(${outBlur}px)`;
+          activeHeroImg.style.transform = `translate3d(${outShift}px, 0, 0) scale(${outScale})`;
 
           if (peekImg && peekDir !== 0) {
-            peekImg.style.transform = `translate3d(${peekDir * stride + clampedDx}px, 0, 0)`;
+            const inProgress = Math.max(0, Math.min(1, (progress - 0.12) / 0.88));
+            const inOpacity = Math.pow(inProgress, 0.9).toFixed(3);
+            const inBlur = ((1 - Math.pow(inProgress, 0.85)) * HERO_FOCUS_BLUR_PX).toFixed(1);
+            const inScale = (1 + (1 - inProgress) * 0.055).toFixed(4);
+            const inShift = (peekDir * (1 - inProgress) * 10).toFixed(1);
+
+            peekImg.style.opacity = inOpacity;
+            peekImg.style.filter = `blur(${inBlur}px)`;
+            peekImg.style.transform = `translate3d(${inShift}px, 0, 0) scale(${inScale})`;
           }
         }
       },
@@ -1074,7 +1066,6 @@ function bindEvents() {
       const finalVx = performance.now() - lastTime > 110 ? 0 : velocityX;
       const wasHorizontal = horizontalLock;
       const currentPeek = peekImg;
-      const currentScrim = swipeScrim;
       const currentDir = peekDir;
       const width = frameWidth;
       clearSwipeTracking();
@@ -1083,7 +1074,6 @@ function bindEvents() {
 
       if (!wasHorizontal) {
         if (currentPeek && currentPeek.parentNode) currentPeek.remove();
-        if (currentScrim && currentScrim.parentNode) currentScrim.remove();
         return;
       }
 
@@ -1091,14 +1081,14 @@ function bindEvents() {
 
       if (prefersReducedMotion()) {
         if (currentPeek && currentPeek.parentNode) currentPeek.remove();
-        if (currentScrim && currentScrim.parentNode) currentScrim.remove();
         if (!isCancelled && Math.abs(finalDx) >= 42) {
           stepHeroFrame(finalDx < 0 ? 1 : -1);
         }
         return;
       }
 
-      const stride = width;
+      const span = Math.max(180, width * HERO_SWIPE_SPAN_RATIO);
+      const progress = Math.min(1, Math.abs(finalDx) / span);
       const matchesFlickDir =
         (finalVx < 0 && currentDir === 1) || (finalVx > 0 && currentDir === -1);
       const isFlick = matchesFlickDir && Math.abs(finalVx) >= 0.28 && Math.abs(finalDx) >= 14;
@@ -1113,19 +1103,8 @@ function bindEvents() {
         const outgoing = activeHeroImg;
         const incoming = currentPeek;
 
-        const remaining = Math.max(0, stride - Math.abs(finalDx));
-        const speed = Math.max(0.85, Math.min(2.6, Math.abs(finalVx) * 1.15));
-        const duration = Math.round(Math.max(240, Math.min(440, remaining / speed)));
-        const transformEase = `transform ${duration}ms ${HERO_GLIDE_EASING}`;
-        const opacityEase = `opacity ${duration}ms ${HERO_GLIDE_EASING}`;
-
         outgoing.removeAttribute('id');
-        outgoing.classList.remove(
-          'hero-photo--incoming',
-          'hero-photo--peek',
-          'hero-photo--peek-next',
-          'hero-photo--peek-prev'
-        );
+        outgoing.classList.remove('hero-photo--incoming', 'hero-photo--peek');
         outgoing.classList.add('hero-photo--outgoing');
         outgoing.setAttribute('aria-hidden', 'true');
 
@@ -1136,28 +1115,40 @@ function bindEvents() {
         activeHeroImg = incoming;
 
         updateHeroMetadata(photo, { animate: true });
-        heroPhotoBtnEl.classList.add('is-loaded', 'is-transitioning');
 
-        // Start momentum glide seamlessly from the exact finger-release coordinates.
-        void incoming.offsetWidth;
-
-        outgoing.style.transition = transformEase;
-        outgoing.style.transform = `translate3d(${(-dir * stride * HERO_PARALLAX_FACTOR).toFixed(2)}px, 0, 0)`;
-
-        if (currentScrim) {
-          currentScrim.style.transition = opacityEase;
-          currentScrim.style.opacity = '0.3';
+        if (progress >= 0.99) {
+          if (outgoing && outgoing.parentNode) outgoing.remove();
+          resetActiveHeroInlineStyles(incoming);
+          heroPhotoBtnEl.classList.remove('is-transitioning');
+          return;
         }
 
-        incoming.style.transition = transformEase;
-        incoming.style.transform = 'translate3d(0, 0, 0)';
+        // Preserve two-beat blur-out -> focus-in feel even on a quick short flick.
+        const inDelay = progress < 0.25 ? 95 : 0;
+        const outDuration = Math.round(Math.max(260, Math.min(440, (1 - progress) * 440 + 140)));
+        const inDuration = Math.round(Math.max(320, Math.min(540, (1 - progress) * 500 + 180)));
+
+        heroPhotoBtnEl.classList.add('is-loaded', 'is-transitioning');
+        void incoming.offsetWidth;
+
+        outgoing.style.transition = `filter ${outDuration}ms ${HERO_GLIDE_EASING}, transform ${outDuration}ms ${HERO_GLIDE_EASING}`;
+        outgoing.style.filter = `blur(${HERO_FOCUS_BLUR_PX}px)`;
+        outgoing.style.transform = `translate3d(${-dir * 8}px, 0, 0) scale(1.055)`;
+
+        incoming.style.transition = [
+          `opacity ${inDuration}ms ${HERO_GLIDE_EASING} ${inDelay}ms`,
+          `filter ${inDuration}ms ${HERO_GLIDE_EASING} ${inDelay}ms`,
+          `transform ${inDuration}ms ${HERO_GLIDE_EASING} ${inDelay}ms`,
+        ].join(', ');
+        incoming.style.opacity = '1';
+        incoming.style.filter = 'blur(0px)';
+        incoming.style.transform = 'translate3d(0, 0, 0) scale(1)';
 
         let done = false;
         const finalizeCommit = () => {
           if (done) return;
           done = true;
           if (outgoing && outgoing.parentNode) outgoing.remove();
-          if (currentScrim && currentScrim.parentNode) currentScrim.remove();
           if (incoming === activeHeroImg && !heroPhotoBtnEl.classList.contains('is-swiping')) {
             resetActiveHeroInlineStyles(incoming);
             heroPhotoBtnEl.classList.remove('is-transitioning');
@@ -1173,37 +1164,33 @@ function bindEvents() {
           },
           { once: true }
         );
-        scheduleHeroTimer(finalizeCommit, duration + 180);
+        scheduleHeroTimer(finalizeCommit, inDelay + inDuration + 180);
         return;
       }
 
-      // Cancel: smoothly glide active plate back to center and tuck peek plate offscreen.
+      // Cancel: smoothly pull original photo back into sharp focus and dissolve peek back into bokeh.
       if (!activeHeroImg || Math.abs(finalDx) < 1) {
         if (currentPeek && currentPeek.parentNode) currentPeek.remove();
-        if (currentScrim && currentScrim.parentNode) currentScrim.remove();
         cleanupHeroLayers();
         return;
       }
 
-      const duration = 320;
-      const transformEase = `transform ${duration}ms ${HERO_GLIDE_EASING}`;
-      const opacityEase = `opacity ${duration}ms ${HERO_GLIDE_EASING}`;
+      const duration = 340;
+      const settleTransition = `opacity ${duration}ms ${HERO_GLIDE_EASING}, filter ${duration}ms ${HERO_GLIDE_EASING}, transform ${duration}ms ${HERO_GLIDE_EASING}`;
       const settlingImg = activeHeroImg;
       heroPhotoBtnEl.classList.add('is-transitioning');
 
       void settlingImg.offsetWidth;
 
-      settlingImg.style.transition = transformEase;
-      settlingImg.style.transform = 'translate3d(0, 0, 0)';
-
-      if (currentScrim) {
-        currentScrim.style.transition = opacityEase;
-        currentScrim.style.opacity = '0';
-      }
+      settlingImg.style.transition = settleTransition;
+      settlingImg.style.filter = 'blur(0px)';
+      settlingImg.style.transform = 'translate3d(0, 0, 0) scale(1)';
 
       if (currentPeek && currentDir !== 0) {
-        currentPeek.style.transition = transformEase;
-        currentPeek.style.transform = `translate3d(${currentDir * stride}px, 0, 0)`;
+        currentPeek.style.transition = settleTransition;
+        currentPeek.style.opacity = '0';
+        currentPeek.style.filter = `blur(${HERO_FOCUS_BLUR_PX}px)`;
+        currentPeek.style.transform = `translate3d(${currentDir * 10}px, 0, 0) scale(1.055)`;
       }
 
       let done = false;
@@ -1211,18 +1198,16 @@ function bindEvents() {
         if (done) return;
         done = true;
         if (currentPeek && currentPeek.parentNode) currentPeek.remove();
-        if (currentScrim && currentScrim.parentNode) currentScrim.remove();
         if (settlingImg === activeHeroImg && !heroPhotoBtnEl.classList.contains('is-swiping')) {
           resetActiveHeroInlineStyles(settlingImg);
           heroPhotoBtnEl.classList.remove('is-transitioning');
         }
       };
 
-      const watchEl = currentPeek || settlingImg;
-      watchEl.addEventListener(
+      settlingImg.addEventListener(
         'transitionend',
         (e) => {
-          if (e.target === watchEl && e.propertyName === 'transform') {
+          if (e.target === settlingImg && e.propertyName === 'transform') {
             finalizeCancel();
           }
         },

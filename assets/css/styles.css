@@ -803,7 +803,7 @@ figure {
 }
 
 .hero-photo-btn.is-loaded {
-  background-color: transparent;
+  background-color: var(--photo-bg, var(--photo-placeholder));
 }
 
 .hero-photo-btn:hover {
@@ -852,37 +852,17 @@ figure {
   z-index: 1;
 }
 
-.hero-swipe-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  background: #0a0a0c;
-  opacity: 0;
-  pointer-events: none;
-}
-
 .hero-photo--peek,
 .hero-photo--incoming {
-  z-index: 3;
-}
-
-.hero-photo--peek-next {
-  box-shadow: -14px 0 36px rgba(0, 0, 0, 0.34);
-}
-
-.hero-photo--peek-prev {
-  box-shadow: 14px 0 36px rgba(0, 0, 0, 0.34);
+  z-index: 2;
 }
 
 .hero-photo-btn.is-swiping .hero-photo,
-.hero-photo-btn.is-swiping .hero-swipe-scrim,
-.hero-photo-btn.is-transitioning .hero-photo,
-.hero-photo-btn.is-transitioning .hero-swipe-scrim {
-  will-change: transform, opacity;
+.hero-photo-btn.is-transitioning .hero-photo {
+  will-change: transform, opacity, filter;
 }
 
-.hero-photo-btn.is-swiping .hero-photo,
-.hero-photo-btn.is-swiping .hero-swipe-scrim {
+.hero-photo-btn.is-swiping .hero-photo {
   transition: none;
 }
 
