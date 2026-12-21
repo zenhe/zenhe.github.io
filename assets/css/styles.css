@@ -779,7 +779,7 @@ figure {
   width: 100%;
   aspect-ratio: var(--hero-aspect, 3 / 2);
   padding: 0;
-  border: 1px solid rgba(22, 22, 20, 0.14);
+  border: 0;
   border-radius: var(--radius-plate);
   background-color: var(--photo-bg, var(--photo-placeholder));
   box-shadow:
@@ -790,13 +790,11 @@ figure {
   touch-action: pan-y;
   -webkit-user-select: none;
   user-select: none;
-  transition:
-    border-color 0.25s ease,
-    box-shadow 0.35s var(--ease-editorial);
+  -webkit-tap-highlight-color: transparent;
+  transition: box-shadow 0.35s var(--ease-editorial);
 }
 
 [data-theme="dark"] .hero-photo-btn {
-  border-color: rgba(255, 255, 255, 0.16);
   box-shadow:
     0 30px 70px -12px rgba(0, 0, 0, 0.62),
     0 4px 18px rgba(0, 0, 0, 0.32);
@@ -807,14 +805,12 @@ figure {
 }
 
 .hero-photo-btn:hover {
-  border-color: rgba(22, 22, 20, 0.28);
   box-shadow:
     0 32px 72px -16px rgba(22, 22, 20, 0.34),
     0 6px 20px rgba(22, 22, 20, 0.12);
 }
 
 [data-theme="dark"] .hero-photo-btn:hover {
-  border-color: rgba(255, 255, 255, 0.34);
   box-shadow:
     0 34px 78px -12px rgba(0, 0, 0, 0.72),
     0 6px 22px rgba(0, 0, 0, 0.40);
