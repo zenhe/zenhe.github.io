@@ -2,11 +2,13 @@ name: Update photo gallery
 
 on:
   push:
+    branches:
+      - main
     paths:
       - 'images/**'
+      - 'photo-meta.json'
       - 'scripts/generate-photos.js'
       - '.github/workflows/update-gallery.yml'
-      - 'index.html'
   workflow_dispatch:
 
 permissions:

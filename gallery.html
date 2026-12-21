@@ -46,12 +46,11 @@
   <meta name="twitter:description" content="Explore the complete photography archive of He. — urban geometry, street photography, landscapes, travel, and furry friends.">
   <meta name="twitter:image" content="https://zenhe.github.io/images/optimized/landscapes/IMG_9440.webp">
 
-  <!-- Fonts & Styles -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Self-hosted Fonts & Styles -->
+  <link rel="preload" href="assets/fonts/cormorant-garamond-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/photoswipe@5.4.4/dist/photoswipe.css">
-  <link rel="stylesheet" href="assets/css/styles.css?v=3.1">
+  <link rel="stylesheet" href="assets/css/styles.css?v=3.2">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -81,7 +80,10 @@
 
     <section class="gallery-page" aria-labelledby="galleryTitle">
       <div class="gallery-meta">
-        <h2 id="galleryTitle">All Photos</h2>
+        <div class="gallery-meta-heading">
+          <h2 id="galleryTitle">All Photos</h2>
+          <p class="gallery-series-intro" id="gallerySeriesIntro" hidden></p>
+        </div>
         <span class="gallery-count" id="galleryCount" aria-live="polite">Loading…</span>
       </div>
 
@@ -120,6 +122,6 @@
     </svg>
   </button>
 
-  <script type="module" src="assets/js/gallery-page.js?v=3.1"></script>
+  <script type="module" src="assets/js/gallery-page.js?v=3.2"></script>
 </body>
 </html>

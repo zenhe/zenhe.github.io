@@ -1,4 +1,5 @@
 import {
+  CATEGORY_DESCRIPTIONS,
   createLightbox,
   formatCategory,
   getPhotoSlugFromHash,
@@ -10,7 +11,9 @@ import {
   renderJustifiedGrid,
   renderPhotoSkeletons,
   syncSeriesQueryParam,
-} from './shared.js?v=3.1';
+} from './shared.js?v=3.2';
+
+const DEFAULT_GALLERY_TITLE = 'Gallery | He. Photography Portfolio';
 
 let allPhotos = [];
 let visiblePhotos = [];
@@ -18,6 +21,7 @@ let orderedCategories = [];
 let currentCategory = 'all';
 
 const galleryTitleEl = document.getElementById('galleryTitle');
+const gallerySeriesIntroEl = document.getElementById('gallerySeriesIntro');
 const galleryCountEl = document.getElementById('galleryCount');
 const filtersEl = document.getElementById('filters');
 const photoGridEl = document.getElementById('photoGrid');
@@ -146,11 +150,22 @@ function updateArchiveFooter() {
 
 function renderGallery() {
   visiblePhotos = computeVisiblePhotos();
+  const isAll = currentCategory === 'all';
+  const seriesLabel = isAll ? 'All Photos' : formatCategory(currentCategory);
 
   if (galleryTitleEl) {
-    galleryTitleEl.textContent =
-      currentCategory === 'all' ? 'All Photos' : formatCategory(currentCategory);
+    galleryTitleEl.textContent = seriesLabel;
   }
+
+  if (gallerySeriesIntroEl) {
+    const intro = !isAll ? CATEGORY_DESCRIPTIONS[currentCategory] || '' : '';
+    gallerySeriesIntroEl.textContent = intro;
+    gallerySeriesIntroEl.hidden = !intro;
+  }
+
+  document.title = isAll
+    ? DEFAULT_GALLERY_TITLE
+    : `${seriesLabel} — ${DEFAULT_GALLERY_TITLE}`;
 
   if (galleryCountEl) {
     const count = visiblePhotos.length;

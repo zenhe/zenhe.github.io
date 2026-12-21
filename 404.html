@@ -43,11 +43,10 @@
   <meta name="twitter:description" content="The requested page could not be found in the He. photography portfolio.">
   <meta name="twitter:image" content="https://zenhe.github.io/images/optimized/landscapes/IMG_9440.webp">
 
-  <!-- Fonts & Styles -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/styles.css?v=3.1">
+  <!-- Self-hosted Fonts & Styles -->
+  <link rel="preload" href="assets/fonts/cormorant-garamond-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/styles.css?v=3.2">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -104,7 +103,7 @@
   </button>
 
   <script type="module">
-    import { initThemeToggle, initStickyHeader, initBackToTop } from './assets/js/shared.js?v=3.1';
+    import { initThemeToggle, initStickyHeader, initBackToTop } from './assets/js/shared.js?v=3.2';
 
     initThemeToggle('#themeToggle');
     initStickyHeader('.site-header');

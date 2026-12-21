@@ -55,6 +55,13 @@ const PSWP_CLOSE_SVG =
   '<path d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
   '</svg>';
 
+const PSWP_PURE_SVG =
+  '<svg aria-hidden="true" class="pswp__icn pswp__icn--stroke" viewBox="0 0 24 24" width="24" height="24" fill="none">' +
+  '<path d="M4.5 9V6a1.5 1.5 0 0 1 1.5-1.5h3M15 4.5h3A1.5 1.5 0 0 1 19.5 6v3M19.5 15v3a1.5 1.5 0 0 1-1.5 1.5h-3M9 19.5H6A1.5 1.5 0 0 1 4.5 18v-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+  '</svg>';
+
+const MAX_THUMB_EDGE = 900;
+
 /**
  * Safely escape HTML special characters.
  * @param {unknown} value
@@ -527,6 +534,8 @@ export function revealImageOnDecode(img, options = {}) {
     if (!isCurrent()) return;
     if (fallbackSrc && img.getAttribute('src') !== fallbackSrc && img.dataset.fallbackUsed !== fallbackSrc) {
       img.dataset.fallbackUsed = fallbackSrc;
+      img.removeAttribute('srcset');
+      img.removeAttribute('sizes');
       img.src = fallbackSrc;
       return;
     }
@@ -539,15 +548,60 @@ export function revealImageOnDecode(img, options = {}) {
   img.addEventListener('error', onError);
 }
 
+function encodeSrcsetUrl(url) {
+  return String(url || '')
+    .trim()
+    .replace(/\s/g, '%20')
+    .replace(/,/g, '%2C');
+}
+
+/**
+ * Build responsive `src`, `srcset`, and `sizes` attributes from a photo's
+ * thumb (max 900px long edge) and optimized (full) WebP variants so Retina
+ * displays render crisp full-resolution frames without over-fetching on small cards.
+ * @param {object} photo
+ * @param {string} [sizes]
+ * @returns {{ src: string, srcset: string, sizes: string, fallbackSrc: string|null }}
+ */
+export function buildResponsiveImageAttrs(photo, sizes = '') {
+  const width = Number(photo?.width) > 0 ? Number(photo.width) : 2000;
+  const height = Number(photo?.height) > 0 ? Number(photo.height) : 1333;
+  const thumb = photo?.thumb || '';
+  const full = photo?.path || '';
+  const src = thumb || full;
+
+  if (!thumb || !full || thumb === full) {
+    return { src, srcset: '', sizes: '', fallbackSrc: null };
+  }
+
+  const thumbWidth =
+    width >= height
+      ? Math.min(MAX_THUMB_EDGE, width)
+      : Math.max(1, Math.round(Math.min(MAX_THUMB_EDGE, height) * (width / height)));
+
+  if (width <= thumbWidth) {
+    return { src, srcset: '', sizes: '', fallbackSrc: full };
+  }
+
+  const srcset = `${encodeSrcsetUrl(thumb)} ${thumbWidth}w, ${encodeSrcsetUrl(full)} ${width}w`;
+  return {
+    src,
+    srcset,
+    sizes: sizes || '100vw',
+    fallbackSrc: full,
+  };
+}
+
 /**
  * Create an accessible, zero-CLS `<button class="photo-card">` element for the grid.
  * Reserves exact natural aspect ratio and displays `dominantColor` until decoded.
  * @param {object} photo
  * @param {number} index
  * @param {(index: number, photo: object) => void} onOpen
+ * @param {string} [sizes]
  * @returns {HTMLButtonElement}
  */
-export function createPhotoCard(photo, index, onOpen) {
+export function createPhotoCard(photo, index, onOpen, sizes = '') {
   const width = Number(photo.width) > 0 ? Number(photo.width) : 3;
   const height = Number(photo.height) > 0 ? Number(photo.height) : 2;
   const ratio = Number(photo.aspectRatio) > 0 ? Number(photo.aspectRatio) : width / height;
@@ -575,11 +629,20 @@ export function createPhotoCard(photo, index, onOpen) {
   img.alt = altText;
   img.loading = index < 8 ? 'eager' : 'lazy';
   img.decoding = 'async';
-  img.src = photo.thumb || photo.path;
+
+  const responsive = buildResponsiveImageAttrs(
+    photo,
+    sizes || '(max-width: 639px) calc(100vw - 36px), 45vw'
+  );
+  if (responsive.srcset) {
+    img.sizes = responsive.sizes;
+    img.srcset = responsive.srcset;
+  }
+  img.src = responsive.src;
 
   revealImageOnDecode(img, {
     container: card,
-    fallbackSrc: photo.thumb && photo.path && photo.thumb !== photo.path ? photo.path : null,
+    fallbackSrc: responsive.fallbackSrc,
   });
 
   const overlay = document.createElement('span');
@@ -628,7 +691,7 @@ function getGridLayoutSpec(containerWidth) {
  * natural aspect ratios so no photo is cropped and row heights remain harmonious.
  * @param {Array<object>} photos
  * @param {number} containerWidth
- * @returns {Array<{items: Array<{photo: object, index: number}>, incomplete: boolean, maxWidth: number|null}>}
+ * @returns {Array<{items: Array<{photo: object, index: number, sizes: string}>, incomplete: boolean, maxWidth: number|null}>}
  */
 function packJustifiedRows(photos, containerWidth) {
   const n = photos.length;
@@ -636,8 +699,9 @@ function packJustifiedRows(photos, containerWidth) {
 
   const { bucket, width, targetHeight, gap, maxPerRow } = getGridLayoutSpec(containerWidth);
   if (bucket === 'mobile') {
+    const mobileSizes = `${Math.max(280, Math.round(width))}px`;
     return photos.map((photo, index) => ({
-      items: [{ photo, index }],
+      items: [{ photo, index, sizes: mobileSizes }],
       incomplete: false,
       maxWidth: null,
     }));
@@ -694,10 +758,9 @@ function packJustifiedRows(photos, containerWidth) {
     const slice = [];
     let ratioSum = 0;
     for (let k = cursor; k < end; k += 1) {
-      slice.push({ photo: photos[k], index: k });
       ratioSum += ratios[k];
     }
-    const count = slice.length;
+    const count = end - cursor;
     const availWidth = Math.max(120, width - gap * (count - 1));
     const justifiedHeight = availWidth / ratioSum;
     const isLastRow = end === n;
@@ -705,6 +768,12 @@ function packJustifiedRows(photos, containerWidth) {
     const maxWidth = incomplete
       ? Math.round(ratioSum * targetHeight * 1.08 + gap * (count - 1))
       : null;
+    const effectiveRowHeight = incomplete ? targetHeight * 1.08 : justifiedHeight;
+
+    for (let k = cursor; k < end; k += 1) {
+      const cardCssWidth = Math.max(180, Math.round(effectiveRowHeight * ratios[k]));
+      slice.push({ photo: photos[k], index: k, sizes: `${cardCssWidth}px` });
+    }
 
     rows.push({ items: slice, incomplete, maxWidth });
     cursor = end;
@@ -731,8 +800,8 @@ function buildJustifiedRowsDom(container, photos, onOpen) {
     if (row.incomplete && row.maxWidth) {
       rowEl.style.setProperty('--row-max-width', `${row.maxWidth}px`);
     }
-    for (const { photo, index } of row.items) {
-      rowEl.appendChild(createPhotoCard(photo, index, onOpen));
+    for (const { photo, index, sizes } of row.items) {
+      rowEl.appendChild(createPhotoCard(photo, index, onOpen, sizes));
     }
     fragment.appendChild(rowEl);
   }
@@ -1093,6 +1162,25 @@ function createFallbackLightbox() {
     }
   };
 
+  let isPure = false;
+  let suppressFrameClickUntil = 0;
+
+  const setPureMode = (next) => {
+    isPure = Boolean(next);
+    if (!overlayEl) return;
+    overlayEl.classList.toggle('zen-pswp--pure', isPure);
+    const pureBtn = overlayEl.querySelector('.pswp-pure-btn');
+    if (pureBtn) {
+      pureBtn.setAttribute('aria-pressed', String(isPure));
+      const label = isPure ? 'Show photo info and controls (I)' : 'Hide photo info for pure darkroom view (I)';
+      pureBtn.setAttribute('aria-label', label);
+      pureBtn.title = isPure ? 'Show info (I)' : 'Pure view (I)';
+    }
+    if (isPure && document.activeElement && overlayEl.querySelector('.zen-fallback-topbar')?.contains(document.activeElement)) {
+      overlayEl.focus({ preventScroll: true });
+    }
+  };
+
   const onKeyDown = (event) => {
     if (!overlayEl) return;
     if (event.key === 'Escape') {
@@ -1110,6 +1198,14 @@ function createFallbackLightbox() {
     } else if (event.key === 'End') {
       event.preventDefault();
       goTo(photos.length - 1);
+    } else if (
+      (event.key === 'i' || event.key === 'I' || event.key === 'h' || event.key === 'H') &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      setPureMode(!isPure);
     } else if (event.key === 'Tab') {
       const focusables = [...overlayEl.querySelectorAll('button:not([hidden])')];
       if (!focusables.length) return;
@@ -1195,6 +1291,9 @@ function createFallbackLightbox() {
       const wasHorizontal = horizontalLock;
       resetSwipe();
 
+      if (wasHorizontal) {
+        suppressFrameClickUntil = Date.now() + 360;
+      }
       if (wasHorizontal && Math.abs(finalDx) >= 44 && Math.abs(finalDx) > Math.abs(finalDy) * 1.15) {
         step(finalDx < 0 ? 1 : -1);
       }
@@ -1209,9 +1308,11 @@ function createFallbackLightbox() {
     currentIndex = Math.max(0, Math.min(Number(index) || 0, list.length - 1));
 
     if (!overlayEl) {
+      isPure = false;
       previouslyFocused = document.activeElement;
       overlayEl = document.createElement('div');
       overlayEl.className = 'zen-pswp zen-fallback-pswp';
+      overlayEl.tabIndex = -1;
       overlayEl.setAttribute('role', 'dialog');
       overlayEl.setAttribute('aria-modal', 'true');
       overlayEl.setAttribute('aria-label', 'Photo lightbox');
@@ -1220,6 +1321,9 @@ function createFallbackLightbox() {
           <div class="zen-fallback-actions">
             <button type="button" class="pswp-share-btn" aria-label="Copy direct link to this photo" title="Copy link">
               ${ICON_LINK}<span>Copy link</span>
+            </button>
+            <button type="button" class="pswp-pure-btn" aria-pressed="false" aria-label="Hide photo info for pure darkroom view (I)" title="Pure view (I)">
+              ${PSWP_PURE_SVG}
             </button>
             <button type="button" class="zen-fallback-close" aria-label="Close lightbox" title="Close (Esc)">
               ${ICON_CLOSE}
@@ -1243,13 +1347,20 @@ function createFallbackLightbox() {
       const stage = overlayEl.querySelector('.zen-fallback-stage');
       const frameEl = overlayEl.querySelector('.zen-fallback-frame');
       const closeBtn = overlayEl.querySelector('.zen-fallback-close');
+      const pureBtn = overlayEl.querySelector('.pswp-pure-btn');
       const prevBtn = overlayEl.querySelector('.zen-fallback-prev');
       const nextBtn = overlayEl.querySelector('.zen-fallback-next');
       const shareBtn = overlayEl.querySelector('.pswp-share-btn');
 
       closeBtn.addEventListener('click', close);
+      pureBtn.addEventListener('click', () => setPureMode(!isPure));
       prevBtn.addEventListener('click', () => step(-1));
       nextBtn.addEventListener('click', () => step(1));
+
+      frameEl.addEventListener('click', () => {
+        if (Date.now() < suppressFrameClickUntil) return;
+        setPureMode(!isPure);
+      });
 
       stage.addEventListener('click', (event) => {
         if (event.target === stage) close();
@@ -1298,7 +1409,7 @@ function createFallbackLightbox() {
  * Initialize the upgraded PhotoSwipe 5.4.4 lightbox lazily on demand, with a
  * built-in accessible fallback overlay if the CDN is unreachable.
  * Supports editorial darkroom caption (zero-padded counter, series, full tabular EXIF),
- * Copy Link button, touch swipe, neighbour preloading, and `#photo=<slug>` hash sync.
+ * Pure Print chrome toggle, Copy Link button, touch swipe, neighbour preloading, and `#photo=<slug>` hash sync.
  * @param {() => Array<object>} getVisiblePhotos
  * @returns {{ open: (index?: number, customPhotos?: Array<object>|null) => Promise<void>, openBySlug: (slug: string, fallbackPhotos?: Array<object>|null) => Promise<boolean>, close: () => void, lightbox: object|null }}
  */
@@ -1308,7 +1419,27 @@ export function createLightbox(getVisiblePhotos) {
   let pswpLightbox = null;
   let pswpLoadPromise = null;
   let pswpUnavailable = false;
+  let pswpPureBtn = null;
   const fallbackLightbox = createFallbackLightbox();
+
+  const setPswpPure = (pswp, next) => {
+    const root = pswp?.element;
+    if (!root) return;
+    const isPure =
+      typeof next === 'boolean' ? next : !root.classList.contains('zen-pswp--pure');
+    root.classList.toggle('zen-pswp--pure', isPure);
+    if (pswpPureBtn) {
+      pswpPureBtn.setAttribute('aria-pressed', String(isPure));
+      const label = isPure
+        ? 'Show photo info and controls (I)'
+        : 'Hide photo info for pure darkroom view (I)';
+      pswpPureBtn.setAttribute('aria-label', label);
+      pswpPureBtn.title = isPure ? 'Show info (I)' : 'Pure view (I)';
+    }
+    if (isPure && document.activeElement && root.querySelector('.pswp__top-bar')?.contains(document.activeElement)) {
+      root.focus({ preventScroll: true });
+    }
+  };
 
   const onPswpExtraKeys = (event) => {
     const pswp = pswpLightbox?.pswp;
@@ -1319,6 +1450,14 @@ export function createLightbox(getVisiblePhotos) {
     } else if (event.key === 'End') {
       event.preventDefault();
       pswp.goTo(activePhotos.length - 1);
+    } else if (
+      (event.key === 'i' || event.key === 'I' || event.key === 'h' || event.key === 'H') &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      setPswpPure(pswp);
     }
   };
 
@@ -1362,6 +1501,18 @@ export function createLightbox(getVisiblePhotos) {
             arrowKeys: true,
             trapFocus: true,
             returnFocus: true,
+            tapAction: () => {
+              if (instance.pswp) setPswpPure(instance.pswp);
+            },
+            imageClickAction: (pt) => {
+              const pswp = instance.pswp;
+              if (!pswp) return;
+              if (pswp.element?.classList.contains('zen-pswp--pure')) {
+                setPswpPure(pswp, false);
+              } else {
+                pswp.toggleZoom(pt);
+              }
+            },
             zoomSVG: PSWP_ZOOM_SVG,
             closeSVG: PSWP_CLOSE_SVG,
             mainClass: 'zen-pswp',
@@ -1430,6 +1581,27 @@ export function createLightbox(getVisiblePhotos) {
                 }
               },
             });
+
+            instance.pswp.ui.registerElement({
+              name: 'pure-view',
+              className: 'pswp-pure-btn',
+              order: 9.5,
+              isButton: true,
+              appendTo: 'bar',
+              ariaLabel: 'Hide photo info for pure darkroom view (I)',
+              title: 'Pure view (I)',
+              html: PSWP_PURE_SVG,
+              onInit: (el, pswp) => {
+                pswpPureBtn = el;
+                el.setAttribute('aria-pressed', 'false');
+                pswp.on('destroy', () => {
+                  if (pswpPureBtn === el) pswpPureBtn = null;
+                });
+              },
+              onClick: (_event, _el, pswp) => {
+                setPswpPure(pswp);
+              },
+            });
           });
 
           instance.on('afterInit', () => {
@@ -1438,6 +1610,10 @@ export function createLightbox(getVisiblePhotos) {
 
           instance.on('close', () => {
             document.removeEventListener('keydown', onPswpExtraKeys);
+            if (instance.pswp?.element) {
+              instance.pswp.element.classList.remove('zen-pswp--pure');
+            }
+            pswpPureBtn = null;
             clearPhotoHash();
           });
 
