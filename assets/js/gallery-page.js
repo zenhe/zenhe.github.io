@@ -1,5 +1,4 @@
 import {
-  CATEGORY_DESCRIPTIONS,
   createLightbox,
   formatCategory,
   getPhotoSlugFromHash,
@@ -21,7 +20,6 @@ let orderedCategories = [];
 let currentCategory = 'all';
 
 const galleryTitleEl = document.getElementById('galleryTitle');
-const gallerySeriesIntroEl = document.getElementById('gallerySeriesIntro');
 const galleryCountEl = document.getElementById('galleryCount');
 const filtersEl = document.getElementById('filters');
 const photoGridEl = document.getElementById('photoGrid');
@@ -155,12 +153,6 @@ function renderGallery() {
 
   if (galleryTitleEl) {
     galleryTitleEl.textContent = seriesLabel;
-  }
-
-  if (gallerySeriesIntroEl) {
-    const intro = !isAll ? CATEGORY_DESCRIPTIONS[currentCategory] || '' : '';
-    gallerySeriesIntroEl.textContent = intro;
-    gallerySeriesIntroEl.hidden = !intro;
   }
 
   document.title = isAll

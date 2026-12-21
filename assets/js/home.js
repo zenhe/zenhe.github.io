@@ -22,6 +22,9 @@ import {
 } from './shared.js?v=3.2';
 
 const PREVIEW_LIMIT = 12;
+const HERO_SIZES = '(max-width: 900px) calc(100vw - 36px), min(860px, 62vw)';
+const HERO_SWIPE_GUTTER = 14;
+const HERO_GLIDE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 let allPhotos = [];
 let previewPhotos = [];
@@ -33,7 +36,10 @@ let heroPool = [];
 let heroIndex = 0;
 let heroSwitchToken = 0;
 let heroBackdropSlot = 0;
+let heroApertureInitialized = false;
 let userInteractedWithScroll = false;
+
+const heroCleanupTimers = new Set();
 
 const heroSection = document.getElementById('home');
 const heroBackdropLayers = [
@@ -47,7 +53,7 @@ const featuredButtonEl = document.getElementById('featuredButton');
 const heroCounterEl = document.getElementById('heroCounter');
 const heroPlateFrameEl = document.getElementById('heroPlateFrame');
 const heroPhotoBtnEl = document.getElementById('heroPhotoBtn');
-const heroPhotoEl = document.getElementById('heroPhoto');
+let activeHeroImg = document.getElementById('heroPhoto');
 const heroPlateNavEl = document.getElementById('heroPlateNav');
 const prevHeroBtnEl = document.getElementById('prevHeroBtn');
 const cycleHeroBtnEl = document.getElementById('cycleHeroBtn');
@@ -80,6 +86,42 @@ function prefersReducedMotion() {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
+}
+
+function scheduleHeroTimer(callback, delayMs) {
+  const id = window.setTimeout(() => {
+    heroCleanupTimers.delete(id);
+    callback();
+  }, delayMs);
+  heroCleanupTimers.add(id);
+  return id;
+}
+
+function clearHeroTimers() {
+  heroCleanupTimers.forEach((id) => window.clearTimeout(id));
+  heroCleanupTimers.clear();
+}
+
+function resetActiveHeroInlineStyles(img) {
+  if (!img) return;
+  img.style.transition = 'none';
+  img.style.transform = '';
+  img.style.opacity = '';
+  img.style.backgroundColor = '';
+  void img.offsetWidth;
+  img.style.transition = '';
+}
+
+function cleanupHeroLayers() {
+  clearHeroTimers();
+  if (!heroPhotoBtnEl) return;
+  heroPhotoBtnEl.querySelectorAll('.hero-photo').forEach((img) => {
+    if (img !== activeHeroImg) {
+      img.remove();
+    }
+  });
+  heroPhotoBtnEl.classList.remove('is-swiping', 'is-transitioning');
+  resetActiveHeroInlineStyles(activeHeroImg);
 }
 
 function toCssUrl(path) {
@@ -177,6 +219,138 @@ function getHeroSrc(photo) {
   return window.innerWidth >= 768 ? photo.path : photo.thumb || photo.path;
 }
 
+function preloadHeroPhoto(photo) {
+  if (!photo) return;
+  if (photo.thumb) preloadImageUrl(photo.thumb);
+  const dpr = window.devicePixelRatio || 1;
+  const targetPx = Math.min(window.innerWidth, 860) * dpr;
+  if (photo.path && (window.innerWidth >= 768 || targetPx > 860)) {
+    preloadImageUrl(photo.path);
+  }
+}
+
+function applyHeroImageProps(img, photo) {
+  const categoryLabel = formatCategory(photo.category);
+  const responsive = buildResponsiveImageAttrs(photo, HERO_SIZES);
+  const nextSrc = getHeroSrc(photo);
+  const fallbackSrc = nextSrc === photo.path ? photo.thumb : photo.path;
+
+  img.width = photo.width;
+  img.height = photo.height;
+  img.alt = photo.alt || `${categoryLabel} featured photograph`;
+  if (responsive.srcset) {
+    img.sizes = responsive.sizes;
+    img.srcset = responsive.srcset;
+  } else {
+    img.removeAttribute('srcset');
+    img.removeAttribute('sizes');
+  }
+  img.src = nextSrc;
+
+  return {
+    nextSrc,
+    fallbackSrc: fallbackSrc && fallbackSrc !== nextSrc ? fallbackSrc : null,
+  };
+}
+
+function createHeroImageEl(photo, extraClasses = '') {
+  const img = document.createElement('img');
+  img.className = extraClasses ? `hero-photo ${extraClasses}` : 'hero-photo';
+  img.loading = 'eager';
+  img.decoding = 'async';
+  img.draggable = false;
+  if (photo.dominantColor) {
+    img.style.backgroundColor = photo.dominantColor;
+  }
+  const { fallbackSrc } = applyHeroImageProps(img, photo);
+  if (fallbackSrc) {
+    img.addEventListener(
+      'error',
+      () => {
+        if (img.dataset.fallbackApplied) return;
+        img.dataset.fallbackApplied = '1';
+        img.removeAttribute('srcset');
+        img.removeAttribute('sizes');
+        img.src = fallbackSrc;
+      },
+      { once: true }
+    );
+  }
+  return { img, fallbackSrc };
+}
+
+function waitForImageReady(img, fallbackSrc) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let triedFallback = false;
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+
+    const decodeAndFinish = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {}).finally(finish);
+      } else {
+        finish();
+      }
+    };
+
+    if (img.complete && img.naturalWidth > 0) {
+      decodeAndFinish();
+      return;
+    }
+
+    const onLoad = () => decodeAndFinish();
+    const onError = () => {
+      if (fallbackSrc && !triedFallback && !img.dataset.fallbackApplied) {
+        triedFallback = true;
+        img.dataset.fallbackApplied = '1';
+        img.removeAttribute('srcset');
+        img.removeAttribute('sizes');
+        img.addEventListener('load', onLoad, { once: true });
+        img.addEventListener('error', finish, { once: true });
+        img.src = fallbackSrc;
+      } else {
+        finish();
+      }
+    };
+
+    img.addEventListener('load', onLoad, { once: true });
+    img.addEventListener('error', onError, { once: true });
+  });
+}
+
+function triggerHeroTextSettle(el) {
+  if (!el || prefersReducedMotion()) return;
+  el.classList.remove('hero-text-settle');
+  void el.offsetWidth;
+  el.classList.add('hero-text-settle');
+}
+
+function ensureStableHeroAperture() {
+  if (heroApertureInitialized || !heroPool.length) return;
+  heroApertureInitialized = true;
+
+  const hasLandscape = heroPool.some((item) => item.orientation === 'landscape');
+  const first = heroPool[0];
+  const rawRatio = Number(first.aspectRatio) > 0 ? first.aspectRatio : first.width / first.height;
+  // Lock exhibition aperture at 3:2 for landscape pools so switching frames never shifts page height.
+  const lockedRatio = hasLandscape ? 1.5 : Math.max(0.75, Math.min(1.6, rawRatio));
+  const aspectCss = hasLandscape ? '3 / 2' : `${first.width} / ${first.height}`;
+
+  if (heroPlateFrameEl) {
+    heroPlateFrameEl.style.setProperty('--hero-aspect', aspectCss);
+    heroPlateFrameEl.style.setProperty('--hero-ratio', String(lockedRatio));
+  }
+  if (heroPhotoBtnEl) {
+    heroPhotoBtnEl.style.setProperty('--hero-aspect', aspectCss);
+    heroPhotoBtnEl.style.setProperty('--hero-ratio', String(lockedRatio));
+  }
+}
+
 function updateHeroBackdrop(bgUrl, animate = false) {
   if (heroSection) {
     heroSection.style.setProperty('--hero-bg', bgUrl);
@@ -201,16 +375,12 @@ function updateHeroBackdrop(bgUrl, animate = false) {
   heroBackdropSlot = nextSlot;
 }
 
-function renderHeroFrame(animate = false) {
-  if (!heroPool.length) return;
-
-  const photo = heroPool[heroIndex];
+function updateHeroMetadata(photo, { animate = false } = {}) {
   const categoryLabel = formatCategory(photo.category);
   const description =
     CATEGORY_DESCRIPTIONS[photo.category] || 'A selection of moments from the gallery.';
   const exifSummary = formatExifSummary(photo.exif);
   const frameTitle = photo.title || categoryLabel;
-  const ratio = Number(photo.aspectRatio) > 0 ? photo.aspectRatio : photo.width / photo.height;
 
   updateHeroBackdrop(toCssUrl(photo.thumb || photo.path), animate);
 
@@ -219,79 +389,36 @@ function renderHeroFrame(animate = false) {
     const total = String(heroPool.length).padStart(2, '0');
     heroCounterEl.textContent = `${current} / ${total}`;
   }
-  if (featuredTitleEl) {
+  if (featuredTitleEl && featuredTitleEl.textContent !== categoryLabel) {
     featuredTitleEl.textContent = categoryLabel;
+    if (animate) triggerHeroTextSettle(featuredTitleEl);
   }
-  if (featuredDescriptionEl) {
+  if (featuredDescriptionEl && featuredDescriptionEl.textContent !== description) {
     featuredDescriptionEl.textContent = description;
+    if (animate) triggerHeroTextSettle(featuredDescriptionEl);
   }
-  if (featuredExifEl) {
+  if (featuredExifEl && featuredExifEl.textContent !== exifSummary) {
     featuredExifEl.textContent = exifSummary;
+    if (animate) triggerHeroTextSettle(featuredExifEl);
   }
   if (featuredButtonEl) {
     featuredButtonEl.textContent = `Explore ${categoryLabel} →`;
     featuredButtonEl.dataset.category = photo.category;
   }
-  if (heroPlateFrameEl) {
-    heroPlateFrameEl.style.setProperty('--hero-aspect', `${photo.width} / ${photo.height}`);
-    heroPlateFrameEl.style.setProperty('--hero-ratio', String(ratio));
-  }
   if (heroPhotoBtnEl) {
     heroPhotoBtnEl.setAttribute('aria-label', `Open ${photo.alt || frameTitle} in lightbox`);
-    heroPhotoBtnEl.style.setProperty('--hero-aspect', `${photo.width} / ${photo.height}`);
-    heroPhotoBtnEl.style.setProperty('--hero-ratio', String(ratio));
     if (photo.dominantColor) {
       heroPhotoBtnEl.style.setProperty('--photo-bg', photo.dominantColor);
       heroPhotoBtnEl.dataset.dominantColor = photo.dominantColor;
     }
   }
 
-  if (heroPhotoEl) {
-    const responsive = buildResponsiveImageAttrs(
-      photo,
-      '(max-width: 900px) calc(100vw - 36px), min(860px, 62vw)'
-    );
-    const nextSrc = getHeroSrc(photo);
-    const fallbackSrc = nextSrc === photo.path ? photo.thumb : photo.path;
-    const token = ++heroSwitchToken;
-
-    if (animate) {
-      heroPhotoEl.classList.add('is-switching');
-      heroPhotoEl.classList.remove('is-loaded');
-      if (heroPhotoBtnEl) heroPhotoBtnEl.classList.remove('is-loaded');
-    }
-
-    heroPhotoEl.width = photo.width;
-    heroPhotoEl.height = photo.height;
-    heroPhotoEl.alt = photo.alt || `${categoryLabel} featured photograph`;
-    if (responsive.srcset) {
-      heroPhotoEl.sizes = responsive.sizes;
-      heroPhotoEl.srcset = responsive.srcset;
-    } else {
-      heroPhotoEl.removeAttribute('srcset');
-      heroPhotoEl.removeAttribute('sizes');
-    }
-    heroPhotoEl.src = nextSrc;
-
-    revealImageOnDecode(heroPhotoEl, {
-      container: heroPhotoBtnEl,
-      fallbackSrc: fallbackSrc && fallbackSrc !== nextSrc ? fallbackSrc : null,
-      isCurrent: () => token === heroSwitchToken,
-      onReveal: () => {
-        heroPhotoEl.classList.remove('is-switching');
-      },
-    });
-  }
-
   if (heroPool.length > 1) {
     const nextPhoto = heroPool[(heroIndex + 1) % heroPool.length];
     const prevPhoto = heroPool[(heroIndex - 1 + heroPool.length) % heroPool.length];
-    if (nextPhoto) {
-      preloadImageUrl(getHeroSrc(nextPhoto));
-      if (nextPhoto.thumb) preloadImageUrl(nextPhoto.thumb);
-    }
+    preloadHeroPhoto(nextPhoto);
     if (prevPhoto && prevPhoto !== nextPhoto) {
-      preloadImageUrl(getHeroSrc(prevPhoto));
+      preloadHeroPhoto(prevPhoto);
     }
   }
 
@@ -300,6 +427,98 @@ function renderHeroFrame(animate = false) {
   } else if (cycleHeroBtnEl) {
     cycleHeroBtnEl.hidden = heroPool.length <= 1;
   }
+}
+
+function renderHeroFrame(animate = false, { direction = 1 } = {}) {
+  if (!heroPool.length) return;
+
+  ensureStableHeroAperture();
+  const photo = heroPool[heroIndex];
+  updateHeroMetadata(photo, { animate });
+
+  if (!activeHeroImg || !heroPhotoBtnEl) return;
+
+  const token = ++heroSwitchToken;
+
+  if (!animate || prefersReducedMotion()) {
+    cleanupHeroLayers();
+    const { fallbackSrc } = applyHeroImageProps(activeHeroImg, photo);
+    revealImageOnDecode(activeHeroImg, {
+      container: heroPhotoBtnEl,
+      fallbackSrc,
+      isCurrent: () => token === heroSwitchToken,
+    });
+    return;
+  }
+
+  const { img: nextImg, fallbackSrc } = createHeroImageEl(photo, 'hero-photo--incoming');
+
+  waitForImageReady(nextImg, fallbackSrc).then(() => {
+    if (token !== heroSwitchToken || !heroPhotoBtnEl) return;
+
+    clearHeroTimers();
+    heroPhotoBtnEl.querySelectorAll('.hero-photo').forEach((img) => {
+      if (img !== activeHeroImg) img.remove();
+    });
+
+    const outgoing = activeHeroImg;
+    const dir = direction >= 0 ? 1 : -1;
+    const duration = 560;
+    const glideTransition = `transform ${duration}ms ${HERO_GLIDE_EASING}, opacity ${duration}ms ${HERO_GLIDE_EASING}`;
+
+    nextImg.style.transition = 'none';
+    nextImg.style.opacity = '0';
+    nextImg.style.transform = `translate3d(${dir * 28}px, 0, 0) scale(1.016)`;
+    heroPhotoBtnEl.appendChild(nextImg);
+    heroPhotoBtnEl.classList.add('is-loaded', 'is-transitioning');
+
+    if (outgoing) {
+      outgoing.removeAttribute('id');
+      outgoing.classList.remove('hero-photo--incoming', 'hero-photo--peek');
+      outgoing.classList.add('hero-photo--outgoing');
+      outgoing.setAttribute('aria-hidden', 'true');
+    }
+
+    nextImg.id = 'heroPhoto';
+    nextImg.classList.remove('hero-photo--incoming');
+    nextImg.classList.add('is-loaded');
+    activeHeroImg = nextImg;
+
+    // Commit starting frame before triggering GPU-composited dual-layer cross-glide.
+    void nextImg.offsetWidth;
+
+    nextImg.style.transition = glideTransition;
+    nextImg.style.transform = 'translate3d(0, 0, 0) scale(1)';
+    nextImg.style.opacity = '1';
+
+    if (outgoing) {
+      outgoing.style.transition = glideTransition;
+      outgoing.style.transform = `translate3d(${-dir * 28}px, 0, 0) scale(0.992)`;
+      outgoing.style.opacity = '0';
+    }
+
+    let cleaned = false;
+    const finish = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (outgoing && outgoing.parentNode) outgoing.remove();
+      if (nextImg === activeHeroImg && !heroPhotoBtnEl.classList.contains('is-swiping')) {
+        resetActiveHeroInlineStyles(nextImg);
+        heroPhotoBtnEl.classList.remove('is-transitioning');
+      }
+    };
+
+    nextImg.addEventListener(
+      'transitionend',
+      (event) => {
+        if (event.target === nextImg && event.propertyName === 'transform') {
+          finish();
+        }
+      },
+      { once: true }
+    );
+    scheduleHeroTimer(finish, duration + 180);
+  });
 }
 
 function openCurrentHeroPhoto() {
@@ -691,7 +910,7 @@ function bindEvents() {
   const stepHeroFrame = (delta) => {
     if (heroPool.length <= 1) return;
     heroIndex = (heroIndex + delta + heroPool.length) % heroPool.length;
-    renderHeroFrame(true);
+    renderHeroFrame(true, { direction: delta >= 0 ? 1 : -1 });
   };
 
   let suppressHeroClickUntil = 0;
@@ -704,31 +923,62 @@ function bindEvents() {
 
     let startX = 0;
     let startY = 0;
+    let lastX = 0;
+    let lastTime = 0;
     let deltaX = 0;
     let deltaY = 0;
+    let velocityX = 0;
+    let frameWidth = 350;
     let tracking = false;
     let horizontalLock = false;
+    let peekDir = 0;
+    let peekImg = null;
 
-    const resetHeroSwipe = () => {
+    const clearSwipeTracking = () => {
       tracking = false;
       horizontalLock = false;
       deltaX = 0;
       deltaY = 0;
-      heroPhotoBtnEl.classList.remove('is-dragging');
-      heroPhotoBtnEl.style.transform = '';
+      velocityX = 0;
+      peekDir = 0;
+      peekImg = null;
+    };
+
+    const ensurePeekLayer = (dir) => {
+      if (!heroPhotoBtnEl || !dir || peekDir === dir) return;
+      if (peekImg && peekImg.parentNode) {
+        peekImg.remove();
+      }
+      const targetIndex = (heroIndex + dir + heroPool.length) % heroPool.length;
+      const targetPhoto = heroPool[targetIndex];
+      const { img } = createHeroImageEl(targetPhoto, 'hero-photo--peek is-loaded');
+      img.setAttribute('aria-hidden', 'true');
+      heroPhotoBtnEl.appendChild(img);
+      peekImg = img;
+      peekDir = dir;
     };
 
     heroPhotoBtnEl.addEventListener(
       'touchstart',
       (event) => {
-        if (heroPool.length <= 1 || event.touches.length !== 1) return;
+        if (heroPool.length <= 1 || event.touches.length !== 1 || !activeHeroImg) return;
+        // Interrupt any in-flight glide cleanly so rapid consecutive swipes stay instant.
+        heroSwitchToken += 1;
+        cleanupHeroLayers();
+
         const touch = event.touches[0];
         startX = touch.clientX;
         startY = touch.clientY;
+        lastX = touch.clientX;
+        lastTime = performance.now();
         deltaX = 0;
         deltaY = 0;
+        velocityX = 0;
+        frameWidth = heroPhotoBtnEl.clientWidth || 350;
         tracking = true;
         horizontalLock = false;
+        peekDir = 0;
+        peekImg = null;
       },
       { passive: true }
     );
@@ -736,16 +986,25 @@ function bindEvents() {
     heroPhotoBtnEl.addEventListener(
       'touchmove',
       (event) => {
-        if (!tracking || event.touches.length !== 1) return;
+        if (!tracking || event.touches.length !== 1 || !activeHeroImg) return;
         const touch = event.touches[0];
+        const now = performance.now();
+        const dt = now - lastTime;
+        if (dt > 0) {
+          const instantV = (touch.clientX - lastX) / dt;
+          velocityX = velocityX === 0 ? instantV : velocityX * 0.35 + instantV * 0.65;
+          lastX = touch.clientX;
+          lastTime = now;
+        }
+
         deltaX = touch.clientX - startX;
         deltaY = touch.clientY - startY;
 
-        if (!horizontalLock && Math.abs(deltaX) > 10) {
-          if (Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
+        if (!horizontalLock && (Math.abs(deltaX) > 6 || Math.abs(deltaY) > 6)) {
+          if (Math.abs(deltaX) > Math.abs(deltaY) * 1.15) {
             horizontalLock = true;
-            heroPhotoBtnEl.classList.add('is-dragging');
-          } else {
+            heroPhotoBtnEl.classList.add('is-swiping');
+          } else if (Math.abs(deltaY) > 10) {
             tracking = false;
             return;
           }
@@ -753,31 +1012,174 @@ function bindEvents() {
 
         if (horizontalLock) {
           if (event.cancelable) event.preventDefault();
-          if (!prefersReducedMotion()) {
-            const clamped = Math.max(-56, Math.min(56, deltaX * 0.45));
-            heroPhotoBtnEl.style.transform = `translateX(${clamped}px)`;
+          if (prefersReducedMotion()) return;
+
+          if (deltaX !== 0) {
+            ensurePeekLayer(deltaX < 0 ? 1 : -1);
+          }
+
+          const stride = frameWidth + HERO_SWIPE_GUTTER;
+          const clampedDx = Math.max(-stride, Math.min(stride, deltaX));
+          const progress = Math.min(1, Math.abs(clampedDx) / stride);
+
+          activeHeroImg.style.transform = `translate3d(${clampedDx}px, 0, 0)`;
+          activeHeroImg.style.opacity = String(1 - progress * 0.2);
+
+          if (peekImg && peekDir !== 0) {
+            peekImg.style.transform = `translate3d(${peekDir * stride + clampedDx}px, 0, 0)`;
+            peekImg.style.opacity = String(0.8 + progress * 0.2);
           }
         }
       },
       { passive: false }
     );
 
-    heroPhotoBtnEl.addEventListener('touchend', () => {
+    const finishHeroSwipe = (event) => {
       if (!tracking) return;
+      const isCancelled = event?.type === 'touchcancel';
       const finalDx = deltaX;
-      const finalDy = deltaY;
+      const finalVx = performance.now() - lastTime > 110 ? 0 : velocityX;
       const wasHorizontal = horizontalLock;
-      resetHeroSwipe();
+      const currentPeek = peekImg;
+      const currentDir = peekDir;
+      const width = frameWidth;
+      clearSwipeTracking();
 
-      if (wasHorizontal) {
-        suppressHeroClickUntil = Date.now() + 360;
-      }
-      if (wasHorizontal && Math.abs(finalDx) >= 44 && Math.abs(finalDx) > Math.abs(finalDy) * 1.15) {
-        stepHeroFrame(finalDx < 0 ? 1 : -1);
-      }
-    });
+      heroPhotoBtnEl.classList.remove('is-swiping');
 
-    heroPhotoBtnEl.addEventListener('touchcancel', resetHeroSwipe);
+      if (!wasHorizontal) {
+        if (currentPeek && currentPeek.parentNode) currentPeek.remove();
+        return;
+      }
+
+      suppressHeroClickUntil = Date.now() + 380;
+
+      if (prefersReducedMotion()) {
+        if (currentPeek && currentPeek.parentNode) currentPeek.remove();
+        if (!isCancelled && Math.abs(finalDx) >= 42) {
+          stepHeroFrame(finalDx < 0 ? 1 : -1);
+        }
+        return;
+      }
+
+      const stride = width + HERO_SWIPE_GUTTER;
+      const matchesFlickDir =
+        (finalVx < 0 && currentDir === 1) || (finalVx > 0 && currentDir === -1);
+      const isFlick = matchesFlickDir && Math.abs(finalVx) >= 0.28 && Math.abs(finalDx) >= 14;
+      const isPastThreshold = Math.abs(finalDx) >= Math.max(42, width * 0.22);
+      const shouldCommit =
+        !isCancelled && Boolean(currentPeek) && currentDir !== 0 && (isFlick || isPastThreshold);
+
+      if (shouldCommit && activeHeroImg) {
+        const dir = currentDir;
+        heroIndex = (heroIndex + dir + heroPool.length) % heroPool.length;
+        const photo = heroPool[heroIndex];
+        const outgoing = activeHeroImg;
+        const incoming = currentPeek;
+
+        const remaining = Math.max(0, stride - Math.abs(finalDx));
+        const speed = Math.max(0.85, Math.min(2.6, Math.abs(finalVx) * 1.15));
+        const duration = Math.round(Math.max(240, Math.min(440, remaining / speed)));
+        const ease = `transform ${duration}ms ${HERO_GLIDE_EASING}, opacity ${duration}ms ${HERO_GLIDE_EASING}`;
+
+        outgoing.removeAttribute('id');
+        outgoing.classList.remove('hero-photo--incoming', 'hero-photo--peek');
+        outgoing.classList.add('hero-photo--outgoing');
+        outgoing.setAttribute('aria-hidden', 'true');
+
+        incoming.id = 'heroPhoto';
+        incoming.classList.remove('hero-photo--peek');
+        incoming.classList.add('is-loaded');
+        incoming.removeAttribute('aria-hidden');
+        activeHeroImg = incoming;
+
+        updateHeroMetadata(photo, { animate: true });
+        heroPhotoBtnEl.classList.add('is-loaded', 'is-transitioning');
+
+        // Start momentum glide seamlessly from the exact finger-release coordinates.
+        void incoming.offsetWidth;
+
+        outgoing.style.transition = ease;
+        outgoing.style.transform = `translate3d(${-dir * stride}px, 0, 0)`;
+        outgoing.style.opacity = '0.55';
+
+        incoming.style.transition = ease;
+        incoming.style.transform = 'translate3d(0, 0, 0)';
+        incoming.style.opacity = '1';
+
+        let done = false;
+        const finalizeCommit = () => {
+          if (done) return;
+          done = true;
+          if (outgoing && outgoing.parentNode) outgoing.remove();
+          if (incoming === activeHeroImg && !heroPhotoBtnEl.classList.contains('is-swiping')) {
+            resetActiveHeroInlineStyles(incoming);
+            heroPhotoBtnEl.classList.remove('is-transitioning');
+          }
+        };
+
+        incoming.addEventListener(
+          'transitionend',
+          (e) => {
+            if (e.target === incoming && e.propertyName === 'transform') {
+              finalizeCommit();
+            }
+          },
+          { once: true }
+        );
+        scheduleHeroTimer(finalizeCommit, duration + 180);
+        return;
+      }
+
+      // Cancel: smoothly glide active plate back to center and tuck peek plate offscreen.
+      if (!activeHeroImg || Math.abs(finalDx) < 1) {
+        if (currentPeek && currentPeek.parentNode) currentPeek.remove();
+        cleanupHeroLayers();
+        return;
+      }
+
+      const duration = 320;
+      const ease = `transform ${duration}ms ${HERO_GLIDE_EASING}, opacity ${duration}ms ${HERO_GLIDE_EASING}`;
+      const settlingImg = activeHeroImg;
+      heroPhotoBtnEl.classList.add('is-transitioning');
+
+      void settlingImg.offsetWidth;
+
+      settlingImg.style.transition = ease;
+      settlingImg.style.transform = 'translate3d(0, 0, 0)';
+      settlingImg.style.opacity = '1';
+
+      if (currentPeek && currentDir !== 0) {
+        currentPeek.style.transition = ease;
+        currentPeek.style.transform = `translate3d(${currentDir * stride}px, 0, 0)`;
+        currentPeek.style.opacity = '0.72';
+      }
+
+      let done = false;
+      const finalizeCancel = () => {
+        if (done) return;
+        done = true;
+        if (currentPeek && currentPeek.parentNode) currentPeek.remove();
+        if (settlingImg === activeHeroImg && !heroPhotoBtnEl.classList.contains('is-swiping')) {
+          resetActiveHeroInlineStyles(settlingImg);
+          heroPhotoBtnEl.classList.remove('is-transitioning');
+        }
+      };
+
+      settlingImg.addEventListener(
+        'transitionend',
+        (e) => {
+          if (e.target === settlingImg && e.propertyName === 'transform') {
+            finalizeCancel();
+          }
+        },
+        { once: true }
+      );
+      scheduleHeroTimer(finalizeCancel, duration + 180);
+    };
+
+    heroPhotoBtnEl.addEventListener('touchend', finishHeroSwipe);
+    heroPhotoBtnEl.addEventListener('touchcancel', finishHeroSwipe);
   }
 
   if (prevHeroBtnEl) {

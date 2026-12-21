@@ -55,11 +55,6 @@ const PSWP_CLOSE_SVG =
   '<path d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
   '</svg>';
 
-const PSWP_PURE_SVG =
-  '<svg aria-hidden="true" class="pswp__icn pswp__icn--stroke" viewBox="0 0 24 24" width="24" height="24" fill="none">' +
-  '<path d="M4.5 9V6a1.5 1.5 0 0 1 1.5-1.5h3M15 4.5h3A1.5 1.5 0 0 1 19.5 6v3M19.5 15v3a1.5 1.5 0 0 1-1.5 1.5h-3M9 19.5H6A1.5 1.5 0 0 1 4.5 18v-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
-  '</svg>';
-
 const MAX_THUMB_EDGE = 900;
 
 /**
@@ -1162,25 +1157,6 @@ function createFallbackLightbox() {
     }
   };
 
-  let isPure = false;
-  let suppressFrameClickUntil = 0;
-
-  const setPureMode = (next) => {
-    isPure = Boolean(next);
-    if (!overlayEl) return;
-    overlayEl.classList.toggle('zen-pswp--pure', isPure);
-    const pureBtn = overlayEl.querySelector('.pswp-pure-btn');
-    if (pureBtn) {
-      pureBtn.setAttribute('aria-pressed', String(isPure));
-      const label = isPure ? 'Show photo info and controls (I)' : 'Hide photo info for pure darkroom view (I)';
-      pureBtn.setAttribute('aria-label', label);
-      pureBtn.title = isPure ? 'Show info (I)' : 'Pure view (I)';
-    }
-    if (isPure && document.activeElement && overlayEl.querySelector('.zen-fallback-topbar')?.contains(document.activeElement)) {
-      overlayEl.focus({ preventScroll: true });
-    }
-  };
-
   const onKeyDown = (event) => {
     if (!overlayEl) return;
     if (event.key === 'Escape') {
@@ -1198,14 +1174,6 @@ function createFallbackLightbox() {
     } else if (event.key === 'End') {
       event.preventDefault();
       goTo(photos.length - 1);
-    } else if (
-      (event.key === 'i' || event.key === 'I' || event.key === 'h' || event.key === 'H') &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !event.altKey
-    ) {
-      event.preventDefault();
-      setPureMode(!isPure);
     } else if (event.key === 'Tab') {
       const focusables = [...overlayEl.querySelectorAll('button:not([hidden])')];
       if (!focusables.length) return;
@@ -1291,9 +1259,6 @@ function createFallbackLightbox() {
       const wasHorizontal = horizontalLock;
       resetSwipe();
 
-      if (wasHorizontal) {
-        suppressFrameClickUntil = Date.now() + 360;
-      }
       if (wasHorizontal && Math.abs(finalDx) >= 44 && Math.abs(finalDx) > Math.abs(finalDy) * 1.15) {
         step(finalDx < 0 ? 1 : -1);
       }
@@ -1308,11 +1273,9 @@ function createFallbackLightbox() {
     currentIndex = Math.max(0, Math.min(Number(index) || 0, list.length - 1));
 
     if (!overlayEl) {
-      isPure = false;
       previouslyFocused = document.activeElement;
       overlayEl = document.createElement('div');
       overlayEl.className = 'zen-pswp zen-fallback-pswp';
-      overlayEl.tabIndex = -1;
       overlayEl.setAttribute('role', 'dialog');
       overlayEl.setAttribute('aria-modal', 'true');
       overlayEl.setAttribute('aria-label', 'Photo lightbox');
@@ -1321,9 +1284,6 @@ function createFallbackLightbox() {
           <div class="zen-fallback-actions">
             <button type="button" class="pswp-share-btn" aria-label="Copy direct link to this photo" title="Copy link">
               ${ICON_LINK}<span>Copy link</span>
-            </button>
-            <button type="button" class="pswp-pure-btn" aria-pressed="false" aria-label="Hide photo info for pure darkroom view (I)" title="Pure view (I)">
-              ${PSWP_PURE_SVG}
             </button>
             <button type="button" class="zen-fallback-close" aria-label="Close lightbox" title="Close (Esc)">
               ${ICON_CLOSE}
@@ -1347,20 +1307,13 @@ function createFallbackLightbox() {
       const stage = overlayEl.querySelector('.zen-fallback-stage');
       const frameEl = overlayEl.querySelector('.zen-fallback-frame');
       const closeBtn = overlayEl.querySelector('.zen-fallback-close');
-      const pureBtn = overlayEl.querySelector('.pswp-pure-btn');
       const prevBtn = overlayEl.querySelector('.zen-fallback-prev');
       const nextBtn = overlayEl.querySelector('.zen-fallback-next');
       const shareBtn = overlayEl.querySelector('.pswp-share-btn');
 
       closeBtn.addEventListener('click', close);
-      pureBtn.addEventListener('click', () => setPureMode(!isPure));
       prevBtn.addEventListener('click', () => step(-1));
       nextBtn.addEventListener('click', () => step(1));
-
-      frameEl.addEventListener('click', () => {
-        if (Date.now() < suppressFrameClickUntil) return;
-        setPureMode(!isPure);
-      });
 
       stage.addEventListener('click', (event) => {
         if (event.target === stage) close();
@@ -1409,7 +1362,7 @@ function createFallbackLightbox() {
  * Initialize the upgraded PhotoSwipe 5.4.4 lightbox lazily on demand, with a
  * built-in accessible fallback overlay if the CDN is unreachable.
  * Supports editorial darkroom caption (zero-padded counter, series, full tabular EXIF),
- * Pure Print chrome toggle, Copy Link button, touch swipe, neighbour preloading, and `#photo=<slug>` hash sync.
+ * Copy Link button, touch swipe, neighbour preloading, and `#photo=<slug>` hash sync.
  * @param {() => Array<object>} getVisiblePhotos
  * @returns {{ open: (index?: number, customPhotos?: Array<object>|null) => Promise<void>, openBySlug: (slug: string, fallbackPhotos?: Array<object>|null) => Promise<boolean>, close: () => void, lightbox: object|null }}
  */
@@ -1419,27 +1372,7 @@ export function createLightbox(getVisiblePhotos) {
   let pswpLightbox = null;
   let pswpLoadPromise = null;
   let pswpUnavailable = false;
-  let pswpPureBtn = null;
   const fallbackLightbox = createFallbackLightbox();
-
-  const setPswpPure = (pswp, next) => {
-    const root = pswp?.element;
-    if (!root) return;
-    const isPure =
-      typeof next === 'boolean' ? next : !root.classList.contains('zen-pswp--pure');
-    root.classList.toggle('zen-pswp--pure', isPure);
-    if (pswpPureBtn) {
-      pswpPureBtn.setAttribute('aria-pressed', String(isPure));
-      const label = isPure
-        ? 'Show photo info and controls (I)'
-        : 'Hide photo info for pure darkroom view (I)';
-      pswpPureBtn.setAttribute('aria-label', label);
-      pswpPureBtn.title = isPure ? 'Show info (I)' : 'Pure view (I)';
-    }
-    if (isPure && document.activeElement && root.querySelector('.pswp__top-bar')?.contains(document.activeElement)) {
-      root.focus({ preventScroll: true });
-    }
-  };
 
   const onPswpExtraKeys = (event) => {
     const pswp = pswpLightbox?.pswp;
@@ -1450,14 +1383,6 @@ export function createLightbox(getVisiblePhotos) {
     } else if (event.key === 'End') {
       event.preventDefault();
       pswp.goTo(activePhotos.length - 1);
-    } else if (
-      (event.key === 'i' || event.key === 'I' || event.key === 'h' || event.key === 'H') &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !event.altKey
-    ) {
-      event.preventDefault();
-      setPswpPure(pswp);
     }
   };
 
@@ -1501,18 +1426,6 @@ export function createLightbox(getVisiblePhotos) {
             arrowKeys: true,
             trapFocus: true,
             returnFocus: true,
-            tapAction: () => {
-              if (instance.pswp) setPswpPure(instance.pswp);
-            },
-            imageClickAction: (pt) => {
-              const pswp = instance.pswp;
-              if (!pswp) return;
-              if (pswp.element?.classList.contains('zen-pswp--pure')) {
-                setPswpPure(pswp, false);
-              } else {
-                pswp.toggleZoom(pt);
-              }
-            },
             zoomSVG: PSWP_ZOOM_SVG,
             closeSVG: PSWP_CLOSE_SVG,
             mainClass: 'zen-pswp',
@@ -1581,27 +1494,6 @@ export function createLightbox(getVisiblePhotos) {
                 }
               },
             });
-
-            instance.pswp.ui.registerElement({
-              name: 'pure-view',
-              className: 'pswp-pure-btn',
-              order: 9.5,
-              isButton: true,
-              appendTo: 'bar',
-              ariaLabel: 'Hide photo info for pure darkroom view (I)',
-              title: 'Pure view (I)',
-              html: PSWP_PURE_SVG,
-              onInit: (el, pswp) => {
-                pswpPureBtn = el;
-                el.setAttribute('aria-pressed', 'false');
-                pswp.on('destroy', () => {
-                  if (pswpPureBtn === el) pswpPureBtn = null;
-                });
-              },
-              onClick: (_event, _el, pswp) => {
-                setPswpPure(pswp);
-              },
-            });
           });
 
           instance.on('afterInit', () => {
@@ -1610,10 +1502,6 @@ export function createLightbox(getVisiblePhotos) {
 
           instance.on('close', () => {
             document.removeEventListener('keydown', onPswpExtraKeys);
-            if (instance.pswp?.element) {
-              instance.pswp.element.classList.remove('zen-pswp--pure');
-            }
-            pswpPureBtn = null;
             clearPhotoHash();
           });
 
