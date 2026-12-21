@@ -23,7 +23,7 @@ import {
 
 const PREVIEW_LIMIT = 12;
 const HERO_SIZES = '(max-width: 900px) calc(100vw - 36px), min(860px, 62vw)';
-const HERO_SWIPE_GUTTER = 14;
+const HERO_PARALLAX_FACTOR = 0.26;
 const HERO_GLIDE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 let allPhotos = [];
@@ -104,6 +104,12 @@ function clearHeroTimers() {
 
 function resetActiveHeroInlineStyles(img) {
   if (!img) return;
+  img.classList.remove(
+    'hero-photo--incoming',
+    'hero-photo--peek',
+    'hero-photo--peek-next',
+    'hero-photo--peek-prev'
+  );
   img.style.transition = 'none';
   img.style.transform = '';
   img.style.opacity = '';
@@ -120,6 +126,7 @@ function cleanupHeroLayers() {
       img.remove();
     }
   });
+  heroPhotoBtnEl.querySelectorAll('.hero-swipe-scrim').forEach((el) => el.remove());
   heroPhotoBtnEl.classList.remove('is-swiping', 'is-transitioning');
   resetActiveHeroInlineStyles(activeHeroImg);
 }
@@ -224,7 +231,7 @@ function preloadHeroPhoto(photo) {
   if (photo.thumb) preloadImageUrl(photo.thumb);
   const dpr = window.devicePixelRatio || 1;
   const targetPx = Math.min(window.innerWidth, 860) * dpr;
-  if (photo.path && (window.innerWidth >= 768 || targetPx > 860)) {
+  if (photo.path && (window.innerWidth >= 768 || targetPx > 680)) {
     preloadImageUrl(photo.path);
   }
 }
@@ -253,11 +260,11 @@ function applyHeroImageProps(img, photo) {
   };
 }
 
-function createHeroImageEl(photo, extraClasses = '') {
+function createHeroImageEl(photo, extraClasses = '', { syncDecode = false } = {}) {
   const img = document.createElement('img');
   img.className = extraClasses ? `hero-photo ${extraClasses}` : 'hero-photo';
   img.loading = 'eager';
-  img.decoding = 'async';
+  img.decoding = syncDecode ? 'sync' : 'async';
   img.draggable = false;
   if (photo.dominantColor) {
     img.style.backgroundColor = photo.dominantColor;
@@ -460,6 +467,7 @@ function renderHeroFrame(animate = false, { direction = 1 } = {}) {
     heroPhotoBtnEl.querySelectorAll('.hero-photo').forEach((img) => {
       if (img !== activeHeroImg) img.remove();
     });
+    heroPhotoBtnEl.querySelectorAll('.hero-swipe-scrim').forEach((el) => el.remove());
 
     const outgoing = activeHeroImg;
     const dir = direction >= 0 ? 1 : -1;
@@ -468,19 +476,24 @@ function renderHeroFrame(animate = false, { direction = 1 } = {}) {
 
     nextImg.style.transition = 'none';
     nextImg.style.opacity = '0';
-    nextImg.style.transform = `translate3d(${dir * 28}px, 0, 0) scale(1.016)`;
+    // 1.048 scale provides >16px edge bleed so the 16px directional glide stays 100% full-bleed.
+    nextImg.style.transform = `translate3d(${dir * 16}px, 0, 0) scale(1.048)`;
     heroPhotoBtnEl.appendChild(nextImg);
     heroPhotoBtnEl.classList.add('is-loaded', 'is-transitioning');
 
     if (outgoing) {
       outgoing.removeAttribute('id');
-      outgoing.classList.remove('hero-photo--incoming', 'hero-photo--peek');
+      outgoing.classList.remove(
+        'hero-photo--incoming',
+        'hero-photo--peek',
+        'hero-photo--peek-next',
+        'hero-photo--peek-prev'
+      );
       outgoing.classList.add('hero-photo--outgoing');
       outgoing.setAttribute('aria-hidden', 'true');
     }
 
     nextImg.id = 'heroPhoto';
-    nextImg.classList.remove('hero-photo--incoming');
     nextImg.classList.add('is-loaded');
     activeHeroImg = nextImg;
 
@@ -492,9 +505,8 @@ function renderHeroFrame(animate = false, { direction = 1 } = {}) {
     nextImg.style.opacity = '1';
 
     if (outgoing) {
-      outgoing.style.transition = glideTransition;
-      outgoing.style.transform = `translate3d(${-dir * 28}px, 0, 0) scale(0.992)`;
-      outgoing.style.opacity = '0';
+      outgoing.style.transition = `transform ${duration}ms ${HERO_GLIDE_EASING}`;
+      outgoing.style.transform = 'scale(1.028)';
     }
 
     let cleaned = false;
@@ -933,6 +945,7 @@ function bindEvents() {
     let horizontalLock = false;
     let peekDir = 0;
     let peekImg = null;
+    let swipeScrim = null;
 
     const clearSwipeTracking = () => {
       tracking = false;
@@ -942,16 +955,32 @@ function bindEvents() {
       velocityX = 0;
       peekDir = 0;
       peekImg = null;
+      swipeScrim = null;
+    };
+
+    const ensureSwipeScrim = () => {
+      if (!heroPhotoBtnEl) return null;
+      if (swipeScrim && swipeScrim.parentNode === heroPhotoBtnEl) return swipeScrim;
+      const scrim = document.createElement('span');
+      scrim.className = 'hero-swipe-scrim';
+      scrim.setAttribute('aria-hidden', 'true');
+      heroPhotoBtnEl.appendChild(scrim);
+      swipeScrim = scrim;
+      return scrim;
     };
 
     const ensurePeekLayer = (dir) => {
       if (!heroPhotoBtnEl || !dir || peekDir === dir) return;
+      ensureSwipeScrim();
       if (peekImg && peekImg.parentNode) {
         peekImg.remove();
       }
       const targetIndex = (heroIndex + dir + heroPool.length) % heroPool.length;
       const targetPhoto = heroPool[targetIndex];
-      const { img } = createHeroImageEl(targetPhoto, 'hero-photo--peek is-loaded');
+      const edgeClass = dir > 0 ? 'hero-photo--peek-next' : 'hero-photo--peek-prev';
+      const { img } = createHeroImageEl(targetPhoto, `hero-photo--peek ${edgeClass} is-loaded`, {
+        syncDecode: true,
+      });
       img.setAttribute('aria-hidden', 'true');
       heroPhotoBtnEl.appendChild(img);
       peekImg = img;
@@ -979,6 +1008,7 @@ function bindEvents() {
         horizontalLock = false;
         peekDir = 0;
         peekImg = null;
+        swipeScrim = null;
       },
       { passive: true }
     );
@@ -1018,16 +1048,19 @@ function bindEvents() {
             ensurePeekLayer(deltaX < 0 ? 1 : -1);
           }
 
-          const stride = frameWidth + HERO_SWIPE_GUTTER;
+          // Gapless layered print glide: incoming tracks 1:1 on top while outgoing drifts with parallax beneath.
+          const stride = frameWidth;
           const clampedDx = Math.max(-stride, Math.min(stride, deltaX));
           const progress = Math.min(1, Math.abs(clampedDx) / stride);
 
-          activeHeroImg.style.transform = `translate3d(${clampedDx}px, 0, 0)`;
-          activeHeroImg.style.opacity = String(1 - progress * 0.2);
+          activeHeroImg.style.transform = `translate3d(${(clampedDx * HERO_PARALLAX_FACTOR).toFixed(2)}px, 0, 0)`;
+
+          if (swipeScrim) {
+            swipeScrim.style.opacity = (progress * 0.3).toFixed(3);
+          }
 
           if (peekImg && peekDir !== 0) {
             peekImg.style.transform = `translate3d(${peekDir * stride + clampedDx}px, 0, 0)`;
-            peekImg.style.opacity = String(0.8 + progress * 0.2);
           }
         }
       },
@@ -1041,6 +1074,7 @@ function bindEvents() {
       const finalVx = performance.now() - lastTime > 110 ? 0 : velocityX;
       const wasHorizontal = horizontalLock;
       const currentPeek = peekImg;
+      const currentScrim = swipeScrim;
       const currentDir = peekDir;
       const width = frameWidth;
       clearSwipeTracking();
@@ -1049,6 +1083,7 @@ function bindEvents() {
 
       if (!wasHorizontal) {
         if (currentPeek && currentPeek.parentNode) currentPeek.remove();
+        if (currentScrim && currentScrim.parentNode) currentScrim.remove();
         return;
       }
 
@@ -1056,13 +1091,14 @@ function bindEvents() {
 
       if (prefersReducedMotion()) {
         if (currentPeek && currentPeek.parentNode) currentPeek.remove();
+        if (currentScrim && currentScrim.parentNode) currentScrim.remove();
         if (!isCancelled && Math.abs(finalDx) >= 42) {
           stepHeroFrame(finalDx < 0 ? 1 : -1);
         }
         return;
       }
 
-      const stride = width + HERO_SWIPE_GUTTER;
+      const stride = width;
       const matchesFlickDir =
         (finalVx < 0 && currentDir === 1) || (finalVx > 0 && currentDir === -1);
       const isFlick = matchesFlickDir && Math.abs(finalVx) >= 0.28 && Math.abs(finalDx) >= 14;
@@ -1080,16 +1116,22 @@ function bindEvents() {
         const remaining = Math.max(0, stride - Math.abs(finalDx));
         const speed = Math.max(0.85, Math.min(2.6, Math.abs(finalVx) * 1.15));
         const duration = Math.round(Math.max(240, Math.min(440, remaining / speed)));
-        const ease = `transform ${duration}ms ${HERO_GLIDE_EASING}, opacity ${duration}ms ${HERO_GLIDE_EASING}`;
+        const transformEase = `transform ${duration}ms ${HERO_GLIDE_EASING}`;
+        const opacityEase = `opacity ${duration}ms ${HERO_GLIDE_EASING}`;
 
         outgoing.removeAttribute('id');
-        outgoing.classList.remove('hero-photo--incoming', 'hero-photo--peek');
+        outgoing.classList.remove(
+          'hero-photo--incoming',
+          'hero-photo--peek',
+          'hero-photo--peek-next',
+          'hero-photo--peek-prev'
+        );
         outgoing.classList.add('hero-photo--outgoing');
         outgoing.setAttribute('aria-hidden', 'true');
 
         incoming.id = 'heroPhoto';
         incoming.classList.remove('hero-photo--peek');
-        incoming.classList.add('is-loaded');
+        incoming.classList.add('hero-photo--incoming', 'is-loaded');
         incoming.removeAttribute('aria-hidden');
         activeHeroImg = incoming;
 
@@ -1099,19 +1141,23 @@ function bindEvents() {
         // Start momentum glide seamlessly from the exact finger-release coordinates.
         void incoming.offsetWidth;
 
-        outgoing.style.transition = ease;
-        outgoing.style.transform = `translate3d(${-dir * stride}px, 0, 0)`;
-        outgoing.style.opacity = '0.55';
+        outgoing.style.transition = transformEase;
+        outgoing.style.transform = `translate3d(${(-dir * stride * HERO_PARALLAX_FACTOR).toFixed(2)}px, 0, 0)`;
 
-        incoming.style.transition = ease;
+        if (currentScrim) {
+          currentScrim.style.transition = opacityEase;
+          currentScrim.style.opacity = '0.3';
+        }
+
+        incoming.style.transition = transformEase;
         incoming.style.transform = 'translate3d(0, 0, 0)';
-        incoming.style.opacity = '1';
 
         let done = false;
         const finalizeCommit = () => {
           if (done) return;
           done = true;
           if (outgoing && outgoing.parentNode) outgoing.remove();
+          if (currentScrim && currentScrim.parentNode) currentScrim.remove();
           if (incoming === activeHeroImg && !heroPhotoBtnEl.classList.contains('is-swiping')) {
             resetActiveHeroInlineStyles(incoming);
             heroPhotoBtnEl.classList.remove('is-transitioning');
@@ -1134,25 +1180,30 @@ function bindEvents() {
       // Cancel: smoothly glide active plate back to center and tuck peek plate offscreen.
       if (!activeHeroImg || Math.abs(finalDx) < 1) {
         if (currentPeek && currentPeek.parentNode) currentPeek.remove();
+        if (currentScrim && currentScrim.parentNode) currentScrim.remove();
         cleanupHeroLayers();
         return;
       }
 
       const duration = 320;
-      const ease = `transform ${duration}ms ${HERO_GLIDE_EASING}, opacity ${duration}ms ${HERO_GLIDE_EASING}`;
+      const transformEase = `transform ${duration}ms ${HERO_GLIDE_EASING}`;
+      const opacityEase = `opacity ${duration}ms ${HERO_GLIDE_EASING}`;
       const settlingImg = activeHeroImg;
       heroPhotoBtnEl.classList.add('is-transitioning');
 
       void settlingImg.offsetWidth;
 
-      settlingImg.style.transition = ease;
+      settlingImg.style.transition = transformEase;
       settlingImg.style.transform = 'translate3d(0, 0, 0)';
-      settlingImg.style.opacity = '1';
+
+      if (currentScrim) {
+        currentScrim.style.transition = opacityEase;
+        currentScrim.style.opacity = '0';
+      }
 
       if (currentPeek && currentDir !== 0) {
-        currentPeek.style.transition = ease;
+        currentPeek.style.transition = transformEase;
         currentPeek.style.transform = `translate3d(${currentDir * stride}px, 0, 0)`;
-        currentPeek.style.opacity = '0.72';
       }
 
       let done = false;
@@ -1160,16 +1211,18 @@ function bindEvents() {
         if (done) return;
         done = true;
         if (currentPeek && currentPeek.parentNode) currentPeek.remove();
+        if (currentScrim && currentScrim.parentNode) currentScrim.remove();
         if (settlingImg === activeHeroImg && !heroPhotoBtnEl.classList.contains('is-swiping')) {
           resetActiveHeroInlineStyles(settlingImg);
           heroPhotoBtnEl.classList.remove('is-transitioning');
         }
       };
 
-      settlingImg.addEventListener(
+      const watchEl = currentPeek || settlingImg;
+      watchEl.addEventListener(
         'transitionend',
         (e) => {
-          if (e.target === settlingImg && e.propertyName === 'transform') {
+          if (e.target === watchEl && e.propertyName === 'transform') {
             finalizeCancel();
           }
         },

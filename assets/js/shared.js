@@ -984,18 +984,21 @@ function clearPhotoHash() {
   }
 }
 
-const preloadedImageUrls = new Set();
+const preloadedImages = new Map();
 
 /**
- * Quietly preload an image URL once per session for instant frame transitions.
+ * Quietly preload and pre-decode an image URL once per session for instant frame transitions.
  * @param {string|null|undefined} url
  */
 export function preloadImageUrl(url) {
-  if (!url || preloadedImageUrls.has(url)) return;
-  preloadedImageUrls.add(url);
+  if (!url || preloadedImages.has(url)) return;
   const img = new Image();
   img.decoding = 'async';
   img.src = url;
+  if (typeof img.decode === 'function') {
+    img.decode().catch(() => {});
+  }
+  preloadedImages.set(url, img);
 }
 
 function preloadNeighbors(photos, index) {
