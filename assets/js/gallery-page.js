@@ -10,7 +10,9 @@ import {
   renderJustifiedGrid,
   renderPhotoSkeletons,
   syncSeriesQueryParam,
-} from './shared.js?v=3.1';
+} from './shared.js?v=3.2';
+
+const DEFAULT_GALLERY_TITLE = 'Gallery | He. Photography Portfolio';
 
 let allPhotos = [];
 let visiblePhotos = [];
@@ -146,11 +148,16 @@ function updateArchiveFooter() {
 
 function renderGallery() {
   visiblePhotos = computeVisiblePhotos();
+  const isAll = currentCategory === 'all';
+  const seriesLabel = isAll ? 'All Photos' : formatCategory(currentCategory);
 
   if (galleryTitleEl) {
-    galleryTitleEl.textContent =
-      currentCategory === 'all' ? 'All Photos' : formatCategory(currentCategory);
+    galleryTitleEl.textContent = seriesLabel;
   }
+
+  document.title = isAll
+    ? DEFAULT_GALLERY_TITLE
+    : `${seriesLabel} — ${DEFAULT_GALLERY_TITLE}`;
 
   if (galleryCountEl) {
     const count = visiblePhotos.length;

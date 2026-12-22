@@ -1,7 +1,31 @@
 /* ==========================================================================
-   He. Photography Portfolio — Editorial Darkroom Design System (v3)
+   He. Photography Portfolio — Editorial Darkroom Design System (v3.2)
    Archival Paper (light) & Quiet Darkroom (dark)
    ========================================================================== */
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("../fonts/cormorant-garamond-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: italic;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("../fonts/cormorant-garamond-latin-wght-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../fonts/manrope-latin-wght-normal.woff2") format("woff2");
+}
 
 :root {
   /* Palette — Editorial Paper (Light) */
@@ -628,10 +652,11 @@ figure {
 
 .hero-identity h1 {
   font-family: var(--serif);
-  font-size: clamp(64px, 6.2vw, 94px);
+  font-size: clamp(52px, 5.4vw, 82px);
   font-weight: 500;
-  line-height: 0.84;
-  letter-spacing: -0.045em;
+  line-height: 0.9;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
   margin: 0;
   color: var(--ink);
 }
@@ -675,8 +700,24 @@ figure {
   color: var(--ink-secondary);
   font-size: var(--text-sm);
   line-height: 1.58;
+  min-height: calc(2 * 1.58em);
   max-width: 36ch;
   text-wrap: pretty;
+}
+
+@keyframes heroTextSettle {
+  from {
+    opacity: 0.32;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-text-settle {
+  animation: heroTextSettle 0.36s var(--ease-editorial) both;
 }
 
 .hero-actions {
@@ -738,7 +779,7 @@ figure {
   width: 100%;
   aspect-ratio: var(--hero-aspect, 3 / 2);
   padding: 0;
-  border: 1px solid rgba(22, 22, 20, 0.14);
+  border: 0;
   border-radius: var(--radius-plate);
   background-color: var(--photo-bg, var(--photo-placeholder));
   box-shadow:
@@ -746,31 +787,30 @@ figure {
     0 4px 16px rgba(22, 22, 20, 0.10);
   overflow: hidden;
   cursor: zoom-in;
-  transition:
-    border-color 0.25s ease,
-    box-shadow 0.35s var(--ease-editorial);
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: box-shadow 0.35s var(--ease-editorial);
 }
 
 [data-theme="dark"] .hero-photo-btn {
-  border-color: rgba(255, 255, 255, 0.16);
   box-shadow:
     0 30px 70px -12px rgba(0, 0, 0, 0.62),
     0 4px 18px rgba(0, 0, 0, 0.32);
 }
 
 .hero-photo-btn.is-loaded {
-  background-color: transparent;
+  background-color: var(--photo-bg, var(--photo-placeholder));
 }
 
 .hero-photo-btn:hover {
-  border-color: rgba(22, 22, 20, 0.28);
   box-shadow:
     0 32px 72px -16px rgba(22, 22, 20, 0.34),
     0 6px 20px rgba(22, 22, 20, 0.12);
 }
 
 [data-theme="dark"] .hero-photo-btn:hover {
-  border-color: rgba(255, 255, 255, 0.34);
   box-shadow:
     0 34px 78px -12px rgba(0, 0, 0, 0.72),
     0 6px 22px rgba(0, 0, 0, 0.40);
@@ -782,27 +822,47 @@ figure {
 }
 
 .hero-photo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
   opacity: 0;
   transform: scale(1.012);
+  pointer-events: none;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   transition:
-    opacity 0.45s var(--ease-editorial),
-    transform 0.7s var(--ease-editorial);
+    opacity 0.48s var(--ease-editorial),
+    transform 0.68s var(--ease-editorial);
 }
 
 .hero-photo.is-loaded {
   opacity: 1;
-  transform: none;
+  transform: translate3d(0, 0, 0);
 }
 
-.hero-photo.is-switching {
-  opacity: 0;
+.hero-photo--outgoing {
+  z-index: 1;
 }
 
-.hero-photo-btn:hover .hero-photo.is-loaded {
+.hero-photo--peek,
+.hero-photo--incoming {
+  z-index: 2;
+}
+
+.hero-photo-btn.is-swiping .hero-photo,
+.hero-photo-btn.is-transitioning .hero-photo {
+  will-change: transform, opacity, filter;
+}
+
+.hero-photo-btn.is-swiping .hero-photo {
+  transition: none;
+}
+
+.hero-photo-btn:not(.is-swiping):not(.is-transitioning):hover .hero-photo.is-loaded {
   transform: scale(1.014);
 }
 
@@ -1594,6 +1654,7 @@ html[data-initial-series] .photo-grid:empty {
   color: rgba(241, 238, 231, 0.88);
   align-items: center;
   justify-content: center;
+  cursor: pointer;
   transition:
     background-color 0.2s ease,
     border-color 0.2s ease,
@@ -1659,6 +1720,7 @@ html[data-initial-series] .photo-grid:empty {
   gap: var(--space-2) var(--space-6);
   flex-wrap: wrap;
   pointer-events: none;
+  transition: opacity 0.28s var(--ease-editorial);
 }
 
 .zen-pswp .pswp__custom-caption:empty {
@@ -1837,7 +1899,10 @@ html.zen-lightbox-open {
   background: rgba(10, 10, 12, 0.65);
   color: rgba(241, 238, 231, 0.88);
   cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
 }
 
 .zen-fallback-close:hover,
@@ -2135,7 +2200,7 @@ html.zen-lightbox-open {
   }
 
   .hero-identity h1 {
-    font-size: clamp(46px, 10vw, 64px);
+    font-size: clamp(42px, 8.8vw, 60px);
   }
 
   .hero-tagline {
@@ -2252,7 +2317,7 @@ html.zen-lightbox-open {
   }
 
   .hero-identity h1 {
-    font-size: 42px;
+    font-size: clamp(34px, 9.2vw, 38px);
   }
 
   .hero-tagline {
@@ -2269,6 +2334,7 @@ html.zen-lightbox-open {
 
   .hero-plate-bar {
     align-items: flex-start;
+    min-height: 54px;
   }
 
   .hero-plate-info {
@@ -2423,8 +2489,12 @@ html.zen-lightbox-open {
     transform: none;
   }
 
+  .hero-text-settle {
+    animation: none;
+  }
+
   .photo-card:hover img.is-loaded,
-  .hero-photo-btn:hover .hero-photo.is-loaded,
+  .hero-photo-btn:not(.is-swiping):not(.is-transitioning):hover .hero-photo.is-loaded,
   .hero-prev-btn:hover .hero-nav-arrow,
   .hero-cycle-btn:hover .hero-cycle-arrow,
   .series-item:hover .series-arrow {

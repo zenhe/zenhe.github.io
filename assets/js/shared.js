@@ -55,6 +55,8 @@ const PSWP_CLOSE_SVG =
   '<path d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
   '</svg>';
 
+const MAX_THUMB_EDGE = 900;
+
 /**
  * Safely escape HTML special characters.
  * @param {unknown} value
@@ -527,6 +529,8 @@ export function revealImageOnDecode(img, options = {}) {
     if (!isCurrent()) return;
     if (fallbackSrc && img.getAttribute('src') !== fallbackSrc && img.dataset.fallbackUsed !== fallbackSrc) {
       img.dataset.fallbackUsed = fallbackSrc;
+      img.removeAttribute('srcset');
+      img.removeAttribute('sizes');
       img.src = fallbackSrc;
       return;
     }
@@ -539,15 +543,60 @@ export function revealImageOnDecode(img, options = {}) {
   img.addEventListener('error', onError);
 }
 
+function encodeSrcsetUrl(url) {
+  return String(url || '')
+    .trim()
+    .replace(/\s/g, '%20')
+    .replace(/,/g, '%2C');
+}
+
+/**
+ * Build responsive `src`, `srcset`, and `sizes` attributes from a photo's
+ * thumb (max 900px long edge) and optimized (full) WebP variants so Retina
+ * displays render crisp full-resolution frames without over-fetching on small cards.
+ * @param {object} photo
+ * @param {string} [sizes]
+ * @returns {{ src: string, srcset: string, sizes: string, fallbackSrc: string|null }}
+ */
+export function buildResponsiveImageAttrs(photo, sizes = '') {
+  const width = Number(photo?.width) > 0 ? Number(photo.width) : 2000;
+  const height = Number(photo?.height) > 0 ? Number(photo.height) : 1333;
+  const thumb = photo?.thumb || '';
+  const full = photo?.path || '';
+  const src = thumb || full;
+
+  if (!thumb || !full || thumb === full) {
+    return { src, srcset: '', sizes: '', fallbackSrc: null };
+  }
+
+  const thumbWidth =
+    width >= height
+      ? Math.min(MAX_THUMB_EDGE, width)
+      : Math.max(1, Math.round(Math.min(MAX_THUMB_EDGE, height) * (width / height)));
+
+  if (width <= thumbWidth) {
+    return { src, srcset: '', sizes: '', fallbackSrc: full };
+  }
+
+  const srcset = `${encodeSrcsetUrl(thumb)} ${thumbWidth}w, ${encodeSrcsetUrl(full)} ${width}w`;
+  return {
+    src,
+    srcset,
+    sizes: sizes || '100vw',
+    fallbackSrc: full,
+  };
+}
+
 /**
  * Create an accessible, zero-CLS `<button class="photo-card">` element for the grid.
  * Reserves exact natural aspect ratio and displays `dominantColor` until decoded.
  * @param {object} photo
  * @param {number} index
  * @param {(index: number, photo: object) => void} onOpen
+ * @param {string} [sizes]
  * @returns {HTMLButtonElement}
  */
-export function createPhotoCard(photo, index, onOpen) {
+export function createPhotoCard(photo, index, onOpen, sizes = '') {
   const width = Number(photo.width) > 0 ? Number(photo.width) : 3;
   const height = Number(photo.height) > 0 ? Number(photo.height) : 2;
   const ratio = Number(photo.aspectRatio) > 0 ? Number(photo.aspectRatio) : width / height;
@@ -575,11 +624,20 @@ export function createPhotoCard(photo, index, onOpen) {
   img.alt = altText;
   img.loading = index < 8 ? 'eager' : 'lazy';
   img.decoding = 'async';
-  img.src = photo.thumb || photo.path;
+
+  const responsive = buildResponsiveImageAttrs(
+    photo,
+    sizes || '(max-width: 639px) calc(100vw - 36px), 45vw'
+  );
+  if (responsive.srcset) {
+    img.sizes = responsive.sizes;
+    img.srcset = responsive.srcset;
+  }
+  img.src = responsive.src;
 
   revealImageOnDecode(img, {
     container: card,
-    fallbackSrc: photo.thumb && photo.path && photo.thumb !== photo.path ? photo.path : null,
+    fallbackSrc: responsive.fallbackSrc,
   });
 
   const overlay = document.createElement('span');
@@ -628,7 +686,7 @@ function getGridLayoutSpec(containerWidth) {
  * natural aspect ratios so no photo is cropped and row heights remain harmonious.
  * @param {Array<object>} photos
  * @param {number} containerWidth
- * @returns {Array<{items: Array<{photo: object, index: number}>, incomplete: boolean, maxWidth: number|null}>}
+ * @returns {Array<{items: Array<{photo: object, index: number, sizes: string}>, incomplete: boolean, maxWidth: number|null}>}
  */
 function packJustifiedRows(photos, containerWidth) {
   const n = photos.length;
@@ -636,8 +694,9 @@ function packJustifiedRows(photos, containerWidth) {
 
   const { bucket, width, targetHeight, gap, maxPerRow } = getGridLayoutSpec(containerWidth);
   if (bucket === 'mobile') {
+    const mobileSizes = `${Math.max(280, Math.round(width))}px`;
     return photos.map((photo, index) => ({
-      items: [{ photo, index }],
+      items: [{ photo, index, sizes: mobileSizes }],
       incomplete: false,
       maxWidth: null,
     }));
@@ -694,10 +753,9 @@ function packJustifiedRows(photos, containerWidth) {
     const slice = [];
     let ratioSum = 0;
     for (let k = cursor; k < end; k += 1) {
-      slice.push({ photo: photos[k], index: k });
       ratioSum += ratios[k];
     }
-    const count = slice.length;
+    const count = end - cursor;
     const availWidth = Math.max(120, width - gap * (count - 1));
     const justifiedHeight = availWidth / ratioSum;
     const isLastRow = end === n;
@@ -705,6 +763,12 @@ function packJustifiedRows(photos, containerWidth) {
     const maxWidth = incomplete
       ? Math.round(ratioSum * targetHeight * 1.08 + gap * (count - 1))
       : null;
+    const effectiveRowHeight = incomplete ? targetHeight * 1.08 : justifiedHeight;
+
+    for (let k = cursor; k < end; k += 1) {
+      const cardCssWidth = Math.max(180, Math.round(effectiveRowHeight * ratios[k]));
+      slice.push({ photo: photos[k], index: k, sizes: `${cardCssWidth}px` });
+    }
 
     rows.push({ items: slice, incomplete, maxWidth });
     cursor = end;
@@ -731,8 +795,8 @@ function buildJustifiedRowsDom(container, photos, onOpen) {
     if (row.incomplete && row.maxWidth) {
       rowEl.style.setProperty('--row-max-width', `${row.maxWidth}px`);
     }
-    for (const { photo, index } of row.items) {
-      rowEl.appendChild(createPhotoCard(photo, index, onOpen));
+    for (const { photo, index, sizes } of row.items) {
+      rowEl.appendChild(createPhotoCard(photo, index, onOpen, sizes));
     }
     fragment.appendChild(rowEl);
   }
@@ -920,18 +984,21 @@ function clearPhotoHash() {
   }
 }
 
-const preloadedImageUrls = new Set();
+const preloadedImages = new Map();
 
 /**
- * Quietly preload an image URL once per session for instant frame transitions.
+ * Quietly preload and pre-decode an image URL once per session for instant frame transitions.
  * @param {string|null|undefined} url
  */
 export function preloadImageUrl(url) {
-  if (!url || preloadedImageUrls.has(url)) return;
-  preloadedImageUrls.add(url);
+  if (!url || preloadedImages.has(url)) return;
   const img = new Image();
   img.decoding = 'async';
   img.src = url;
+  if (typeof img.decode === 'function') {
+    img.decode().catch(() => {});
+  }
+  preloadedImages.set(url, img);
 }
 
 function preloadNeighbors(photos, index) {
